@@ -128,10 +128,11 @@ Several wikis can share one Meilisearch server as long as their prefixes differ.
 
 `Special:SearchStatus` shows whether search works and why not. Anyone can open it, and `api.php?action=query&meta=meilisearchstatus&formatversion=2` returns the same data as JSON. Add `msdetailed=1` to the API call for document counts per namespace and the size of each index.
 
-Both read everything live except the index state, which can be up to 30 seconds old. Error texts have the API key and credentials in URLs removed. For monitoring, alert when `healthy` is `false`, and read `backend` to see who answers full-text searches: `meilisearch`, `database` or `none`.
+Each web server collects the report at most once every 30 seconds and shows the same report until then, so a burst of visits costs one collection. The `generated` field, "Checked at" on the special page, says when it was collected. Error texts have the API key and credentials in URLs removed. For monitoring, alert when `healthy` is `false`, and read `backend` to see who answers full-text searches: `meilisearch`, `database` or `none`.
 
 | Field | Content |
 |---|---|
+| `generated` | When the report was collected |
 | `healthy` | `true` when `problems` is empty |
 | `problems` | Problem codes, see the next table |
 | `server` | `reachable`, `version`, `latencyms` of a test search, `error` |

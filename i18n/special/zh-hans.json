@@ -59,6 +59,7 @@
 	"meilisearch-status-backend-database": "数据库搜索（后备）",
 	"meilisearch-status-backend-none": "无：搜索显示错误",
 	"meilisearch-status-reachable": "服务器可连接",
+	"meilisearch-status-generated": "检查时间",
 	"meilisearch-status-version": "Meilisearch 版本",
 	"meilisearch-status-latency": "测试搜索耗时",
 	"meilisearch-status-milliseconds": "$1 毫秒",

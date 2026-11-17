@@ -59,6 +59,7 @@
 	"meilisearch-status-backend-database": "The database search (fallback)",
 	"meilisearch-status-backend-none": "Nothing: searches show an error",
 	"meilisearch-status-reachable": "Server reachable",
+	"meilisearch-status-generated": "Checked at",
 	"meilisearch-status-version": "Meilisearch version",
 	"meilisearch-status-latency": "Time of a test search",
 	"meilisearch-status-milliseconds": "$1 ms",

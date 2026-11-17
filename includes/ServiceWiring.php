@@ -107,7 +107,8 @@ return [
 			$services->get( 'MeiliSearch.Schema' ),
 			$services->getMainConfig(),
 			$services->getConnectionProvider(),
-			$services->get( 'MeiliSearch.Breaker' )
+			$services->get( 'MeiliSearch.Breaker' ),
+			$services->getLocalServerObjectCache()
 		);
 	},
 ];
