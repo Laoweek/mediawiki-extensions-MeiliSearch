@@ -58,9 +58,9 @@ Each run takes the named lock `meilisearch-sync-<prefix>` on the primary databas
 
 ### When a full build starts
 
-Sync compares the schema hash stored with the active indexes against the hash of the current code and settings (`includes/Schema.php`). The hash covers the settings of the pages and sections indexes (including `$wgMeiliSearchSettings` and the Meilisearch locale), `DocumentBuilder::VERSION`, `$wgMeiliSearchExcludeSelectors`, `$wgMeiliSearchCategoryRanks` and `$wgLanguageCode`. A full build starts when `--rebuild` is given, when there are no complete indexes yet, or when the hash differs, and a running build starts over when the hash changes during it.
+Sync compares the schema hash stored with the active indexes against the hash of the current code and settings (`includes/Schema.php`). The hash covers the settings of the pages and sections indexes (including `$wgMeiliSearchSettings` and the Meilisearch locale), `DocumentBuilder::VERSION`, `$wgMeiliSearchExcludeSelectors`, `$wgMeiliSearchCategoryRanks`, `$wgLanguageCode`, `$wgDisableLangConversion`, `$wgDisableTitleConversion`, the registered `MeiliSearchNameVariants` handlers, the `MediaWiki:Search-ignored-headings` message, the MediaWiki release (such as 1.43) and, on Chinese wikis, the `overtrue/pinyin` version. A full build starts when `--rebuild` is given, when there are no complete indexes yet, or when the hash differs, and a running build starts over when the hash changes during it.
 
-Some inputs change documents without changing the hash: `MeiliSearchNameVariants` handlers, the `MediaWiki:Search-ignored-headings` message, `$wgDisableLangConversion`, and the versions of MediaWiki and `overtrue/pinyin`. After changing one of them, run Sync once with `--rebuild`.
+A change inside the code of a `MeiliSearchNameVariants` handler does not change the hash. After one, run Sync once with `--rebuild`.
 
 ### Background build and swap
 

@@ -218,7 +218,7 @@ $wgHooks['MeiliSearchNameVariants'][] = static function ( string $name, array &$
 };
 ```
 
-An extension registers it in `extension.json` with `"Hooks": { "MeiliSearchNameVariants": "<handler>" }` and a method `onMeiliSearchNameVariants( string $name, array &$fields )`. Handlers are not part of the schema hash, so run `MeiliSearch:Sync --rebuild` after adding or changing one.
+An extension registers it in `extension.json` with `"Hooks": { "MeiliSearchNameVariants": "<handler>" }` and a method `onMeiliSearchNameVariants( string $name, array &$fields )`. The list of registered handlers is part of the schema hash, so adding or removing one makes the next Sync run rebuild. A change inside an existing handler does not change the hash, so run `MeiliSearch:Sync --rebuild` after one.
 
 ### `$wgMeiliSearchSettings`
 

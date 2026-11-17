@@ -2,9 +2,12 @@
 
 namespace MediaWiki\Extension\MeiliSearch;
 
+use Composer\InstalledVersions;
 use MediaWiki\Config\Config;
 use MediaWiki\Extension\MeiliSearch\Document\DocumentBuilder;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
+use MediaWiki\HookContainer\HookContainer;
+use MediaWiki\MainConfigNames;
 
 /**
  * Settings of the pages and sections indexes, and the hash that tells Sync when
@@ -23,10 +26,12 @@ class Schema {
 
 	private Config $config;
 	private LanguageProfile $languageProfile;
+	private HookContainer $hookContainer;
 
-	public function __construct( Config $mainConfig, LanguageProfile $languageProfile ) {
+	public function __construct( Config $mainConfig, LanguageProfile $languageProfile, HookContainer $hookContainer ) {
 		$this->config = $mainConfig;
 		$this->languageProfile = $languageProfile;
+		$this->hookContainer = $hookContainer;
 	}
 
 	public function pageSettings(): array {
@@ -78,8 +83,31 @@ class Schema {
 			$this->config->get( 'MeiliSearchExcludeSelectors' ),
 			$this->config->get( 'MeiliSearchCategoryRanks' ),
 			$this->config->get( 'LanguageCode' ),
+			// What else shapes the documents: name variants, ignored headings and the parser
+			$this->config->get( MainConfigNames::DisableLangConversion ),
+			$this->config->get( MainConfigNames::DisableTitleConversion ),
+			$this->hookContainer->getHandlerDescriptions( 'MeiliSearchNameVariants' ),
+			$this->ignoredHeadings(),
+			implode( '.', array_slice( explode( '.', MW_VERSION ), 0, 2 ) ),
+			$this->pinyinVersion(),
 		];
 		return substr( sha1( json_encode( $inputs, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR ) ), 0, 12 );
+	}
+
+	private function ignoredHeadings(): ?string {
+		$message = wfMessage( 'search-ignored-headings' )->inContentLanguage();
+		return $message->isDisabled() ? null : $message->plain();
+	}
+
+	/**
+	 * @return string|null The version of the library that romanizes names, on Chinese wikis
+	 */
+	private function pinyinVersion(): ?string {
+		$language = explode( '-', $this->config->get( MainConfigNames::LanguageCode ) )[0];
+		if ( $language !== 'zh' || !InstalledVersions::isInstalled( 'overtrue/pinyin' ) ) {
+			return null;
+		}
+		return InstalledVersions::getVersion( 'overtrue/pinyin' );
 	}
 
 	private function localizedAttributes(): array {
