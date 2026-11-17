@@ -500,14 +500,35 @@ class Sync extends Maintenance {
 	}
 
 	/**
-	 * @return int|null MemAvailable of the host, null where /proc/meminfo does not exist
+	 * @return int|null MemAvailable of the host, plus the memory a virtual machine's balloon
+	 *  hands back when the guest runs short. Null where /proc/meminfo does not exist
 	 */
 	private function availableMemoryMb(): ?int {
 		$meminfo = is_readable( '/proc/meminfo' ) ? file_get_contents( '/proc/meminfo' ) : false;
 		if ( $meminfo === false || !preg_match( '/^MemAvailable:\s+(\d+) kB/m', $meminfo, $match ) ) {
 			return null;
 		}
-		return intdiv( (int)$match[1], 1024 );
+		$availableKb = (int)$match[1];
+		if ( preg_match( '/^Balloon:\s+(\d+) kB/m', $meminfo, $balloon ) && self::balloonDeflatesOnOom() ) {
+			$availableKb += (int)$balloon[1];
+		}
+		return intdiv( $availableKb, 1024 );
+	}
+
+	/**
+	 * Some hypervisors keep most of a VM's memory in the balloon and return it on demand, so
+	 * MemAvailable stays near zero although the memory is there.
+	 */
+	private static function balloonDeflatesOnOom(): bool {
+		$featureFiles = glob( '/sys/bus/virtio/drivers/virtio_balloon/virtio*/features' ) ?: [];
+		foreach ( $featureFiles as $file ) {
+			$features = file_get_contents( $file );
+			// One character per feature bit. Bit 2 is VIRTIO_BALLOON_F_DEFLATE_ON_OOM.
+			if ( is_string( $features ) && substr( $features, 2, 1 ) === '1' ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private function wait( array $task ): void {

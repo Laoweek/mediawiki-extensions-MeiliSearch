@@ -48,7 +48,7 @@ If a step throws, the run stores the message as the last error, releases the loc
 | `--rebuild` | off | Starts a new full build even when the schema has not changed, restarts a running build, and starts a build for a schema the failed-build guard abandoned. That build is still abandoned if too many pages fail |
 | `--status` | off | Prints the index prefix, whether the indexes are ready, the active and expected schema, build progress, last sync, last reconcile and last error, then exits. Takes no lock and changes nothing in Meilisearch |
 | `--max-seconds` | `240` | Starts no new batch once the seconds used plus the slowest batch so far would exceed this |
-| `--min-free-mb` | `400` | Starts no new batch while the host has less available memory than this, read from `MemAvailable` in `/proc/meminfo`. Ignored where that file does not exist |
+| `--min-free-mb` | `400` | Starts no new batch while the host has less available memory than this, read from `MemAvailable` in `/proc/meminfo`. In a virtual machine whose memory balloon returns memory on demand (virtio deflate-on-OOM), the ballooned memory counts as available. Ignored where that file does not exist |
 
 A run also starts no new batch once its own PHP process uses more than 512 MB. The budget decides only whether the next batch starts, so a run can last longer than `--max-seconds`. It does not cut short its waits for server caches (up to 31 seconds each), for Meilisearch tasks (up to 120 seconds each) or the comparison step of a reconcile.
 
