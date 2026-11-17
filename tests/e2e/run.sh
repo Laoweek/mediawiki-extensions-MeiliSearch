@@ -373,6 +373,17 @@ check_status() {
   fi
   finish "status: api.php meta=meilisearchstatus answers and reports the index ready"
 
+  local generated
+  generated=$(jq -r '.query.meilisearchstatus.generated // empty' "$BODY")
+  api action=query meta=meilisearchstatus
+  # shellcheck disable=SC2016 # $generated in single quotes is a jq variable
+  if [[ -z $generated ]]; then
+    problem "the report has no 'generated' time"
+  elif ! json --arg generated "$generated" '.query.meilisearchstatus.generated == $generated'; then
+    problem "a second request collected a new report at $(jq -r .query.meilisearchstatus.generated "$BODY") instead of reusing the one from $generated"
+  fi
+  finish "status: a second request right after the first gets the same cached report"
+
   get /index.php "title=$SPECIAL_SEARCH_STATUS"
   expect_http 200
   finish "status: Special:SearchStatus renders"
@@ -822,6 +833,48 @@ check_fallback() {
   fi
 }
 
+# schema_line: "<active schema>, expected <schema of the current configuration>" from Sync --status.
+schema_line() {
+  maintenance MeiliSearch:Sync --status | sed -n 's/^Active schema: //p'
+}
+
+check_schema_inputs() {
+  local before edited restored
+  before=$(schema_line)
+  if ! printf 'Example heading\n' |
+    mw_stdin php maintenance/run.php edit --user="$ADMIN_USER" --summary=e2e MediaWiki:Search-ignored-headings; then
+    fail "schema" "maintenance/edit.php failed for MediaWiki:Search-ignored-headings"
+    return
+  fi
+  edited=$(schema_line)
+  printf 'MediaWiki:Search-ignored-headings\n' |
+    mw_stdin php maintenance/run.php deleteBatch --u="$ADMIN_USER" --r=e2e >/dev/null
+  restored=$(schema_line)
+  if [[ -z $before || ${edited##* } == "${before##* }" ]]; then
+    problem "editing MediaWiki:Search-ignored-headings left the expected schema at '${before##* }'"
+  fi
+  if [[ $restored != "$before" ]]; then
+    problem "after the message was deleted the schema line is '$restored', before it was '$before'"
+  fi
+  finish "schema: editing MediaWiki:Search-ignored-headings changes the expected schema, so Sync rebuilds"
+}
+
+check_bad_selector() {
+  local selector='div > p'
+  docker exec -i "$MW" sh -c 'cat >> /var/www/html/LocalSettings.php' \
+    <<<"\$wgMeiliSearchExcludeSelectors[] = '$selector';"
+  if maintenance MeiliSearch:Sync >"$WORK/sync.out" 2>&1; then
+    problem "Sync exited 0 with the selector '$selector': $(tail -n 3 "$WORK/sync.out")"
+  elif ! grep -F "$selector" "$WORK/sync.out" >/dev/null; then
+    problem "Sync failed without naming the selector: $(tail -n 3 "$WORK/sync.out")"
+  fi
+  docker exec "$MW" sed -i '$d' /var/www/html/LocalSettings.php
+  if ! maintenance MeiliSearch:Sync >"$WORK/sync.out" 2>&1; then
+    problem "Sync still fails after the selector was removed: $(tail -n 3 "$WORK/sync.out")"
+  fi
+  finish "settings: Sync refuses an unsupported \$wgMeiliSearchExcludeSelectors entry and names it"
+}
+
 # --- Main ------------------------------------------------------------------------------------
 
 if ! command -v jq >/dev/null; then
@@ -888,6 +941,8 @@ check_live_edit
 check_delete
 check_misses
 check_fallback
+check_schema_inputs
+check_bad_selector
 
 echo
 echo "Summary ($FIXTURE_LANG): ${PASSED} passed, ${#FAILED[@]} failed"

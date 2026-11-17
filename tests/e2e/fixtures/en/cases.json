@@ -30,7 +30,13 @@
 		{ "id": "G4", "about": "display title", "query": "mirabel observatory", "target": "Station 7" },
 		{ "id": "G5", "about": "two pages fold to the same key, so no jump", "query": "night.owl", "target": null },
 		{ "id": "G9", "about": "a code that starts a section heading goes to that section", "query": "b-12", "target": "Harbor Lights#B-12 Night crossing" },
-		{ "id": "G10", "about": "a code without its separator does not go to the section", "query": "b12", "target": null }
+		{ "id": "G10", "about": "a code without its separator does not go to the section", "query": "b12", "target": null },
+    {
+      "id": "G11",
+      "about": "a heading that one page has three times and another page once does not go to a section",
+      "query": "opening hours",
+      "target": null
+    }
 	],
 	"edit": { "title": "Quartz Mill", "file": "edit.wiki", "old_word": "oldspindle", "new_word": "newspindle", "section": "Restoration", "fallback_word": "gearloom" },
 	"delete": { "title": "Tidewater Ferry", "word": "barnaclewort" },
