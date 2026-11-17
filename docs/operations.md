@@ -58,9 +58,9 @@ Each run takes the named lock `meilisearch-sync-<prefix>` on the primary databas
 
 ### When a full build starts
 
-Sync compares the schema hash stored with the active indexes against the hash of the current code and settings (`includes/Schema.php`). The hash covers the settings of the pages and sections indexes (including `$wgMeiliSearchSettings` and the Meilisearch locale), `DocumentBuilder::VERSION`, `$wgMeiliSearchExcludeSelectors`, `$wgMeiliSearchCategoryRanks` and `$wgLanguageCode`. A full build starts when `--rebuild` is given, when there are no complete indexes yet, or when the hash differs, and a running build starts over when the hash changes during it.
+Sync compares the schema hash stored with the active indexes against the hash of the current code and settings (`includes/Schema.php`). The hash covers the settings of the pages and sections indexes (including `$wgMeiliSearchSettings` and the Meilisearch locale), `DocumentBuilder::VERSION`, `$wgMeiliSearchExcludeSelectors`, `$wgMeiliSearchCategoryRanks`, `$wgLanguageCode`, `$wgDisableLangConversion`, `$wgDisableTitleConversion`, the registered `MeiliSearchNameVariants` handlers, the `MediaWiki:Search-ignored-headings` message, the MediaWiki release (such as 1.43) and, on Chinese wikis, the `overtrue/pinyin` version. A full build starts when `--rebuild` is given, when there are no complete indexes yet, or when the hash differs, and a running build starts over when the hash changes during it.
 
-Some inputs change documents without changing the hash: `MeiliSearchNameVariants` handlers, the `MediaWiki:Search-ignored-headings` message, `$wgDisableLangConversion`, and the versions of MediaWiki and `overtrue/pinyin`. After changing one of them, run Sync once with `--rebuild`.
+A change inside the code of a `MeiliSearchNameVariants` handler does not change the hash. After one, run Sync once with `--rebuild`.
 
 ### Background build and swap
 
@@ -128,10 +128,11 @@ Several wikis can share one Meilisearch server as long as their prefixes differ.
 
 `Special:SearchStatus` shows whether search works and why not. Anyone can open it, and `api.php?action=query&meta=meilisearchstatus&formatversion=2` returns the same data as JSON. Add `msdetailed=1` to the API call for document counts per namespace and the size of each index.
 
-Both read everything live except the index state, which can be up to 30 seconds old. Error texts have the API key and credentials in URLs removed. For monitoring, alert when `healthy` is `false`, and read `backend` to see who answers full-text searches: `meilisearch`, `database` or `none`.
+Each web server collects the report at most once every 30 seconds and shows the same report until then, so a burst of visits costs one collection. The `generated` field, "Checked at" on the special page, says when it was collected. Error texts have the API key and credentials in URLs removed. For monitoring, alert when `healthy` is `false`, and read `backend` to see who answers full-text searches: `meilisearch`, `database` or `none`.
 
 | Field | Content |
 |---|---|
+| `generated` | When the report was collected |
 | `healthy` | `true` when `problems` is empty |
 | `problems` | Problem codes, see the next table |
 | `server` | `reachable`, `version`, `latencyms` of a test search, `error` |
@@ -264,7 +265,7 @@ php maintenance/run.php MeiliSearch:EvaluateSearch --file=queries.tsv --min-top1
 | `unreachable` with HTTP 401 or 403 in "Server error" | The key is missing or wrong | Create the key as the README shows and set `$wgMeiliSearchApiKey` |
 | Sync prints "Another sync of this wiki is running" every time | A run still holds the lock | Normal while a long run works. Otherwise find and stop the stuck process |
 | Sync prints "The last build with schema … failed" | The failed-build guard abandoned the build | Read the log for `Could not build` or `Could not render`, fix the cause, run Sync with `--rebuild` |
-| The log names `Unsupported selector` | `$wgMeiliSearchExcludeSelectors` has a selector the extension cannot read | Use tag names, `.class`, `#id`, combinations such as `div.navbox` and spaces between ancestor and descendant |
+| Sync fails with `Unsupported selector` | `$wgMeiliSearchExcludeSelectors` has a selector the extension cannot read. Sync starts no build until it is fixed | Use tag names, `.class`, `#id`, combinations such as `div.navbox` and spaces between ancestor and descendant |
 | `Sync failed: Meilisearch task … still … after 120 s` | Meilisearch is busy with earlier tasks | Let the next run continue. It retries the same batch |
 | Sync pauses with "the host has only … MB of memory available" | Less memory available than `--min-free-mb` | Free memory, or lower `--min-free-mb` if the host can spare it |
 | `drift` stays, the log has `queued a job instead` | Live updates fail and the jobs do not run | Check that MediaWiki's job queue runs and that Meilisearch accepts writes |

@@ -4,6 +4,7 @@ namespace MediaWiki\Extension\MeiliSearch\Maintenance;
 
 use Exception;
 use MediaWiki\Extension\MeiliSearch\Client;
+use MediaWiki\Extension\MeiliSearch\Document\TextExtractor;
 use MediaWiki\Extension\MeiliSearch\Indexer;
 use MediaWiki\Extension\MeiliSearch\IndexNames;
 use MediaWiki\Extension\MeiliSearch\IndexState;
@@ -105,6 +106,8 @@ class Sync extends Maintenance {
 		$this->missRecorder->ensureIndex();
 		$this->indexState->invalidate();
 		$this->state = $this->indexState->get();
+		// Every page would fail to build, so no build starts.
+		TextExtractor::checkSelectors( $this->getConfig()->get( 'MeiliSearchExcludeSelectors' ) );
 		$hash = $this->schema->hash();
 
 		if ( $this->state['ready'] && !$this->activeIndexesExist() ) {

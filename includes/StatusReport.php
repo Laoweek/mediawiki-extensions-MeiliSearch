@@ -4,13 +4,15 @@ namespace MediaWiki\Extension\MeiliSearch;
 
 use MediaWiki\Config\Config;
 use MediaWiki\Extension\MeiliSearch\Search\Breaker;
+use Wikimedia\ObjectCache\BagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
 
 /**
  * Whether search works and why not, for Special:SearchStatus and meta=meilisearchstatus.
  *
- * Everything is read live except the index state, which IndexState caches for 30 seconds.
+ * Each web server collects the report at most once every CACHE_SECONDS, because the special page
+ * and the API are public and a report counts the wiki's pages and queries Meilisearch several times.
  * The report holds no secrets: error texts lose the API key and URL credentials.
  */
 class StatusReport {
@@ -18,6 +20,7 @@ class StatusReport {
 	public const SLOW_MS = Client::COMPLETION_TIMEOUT * 1000;
 	/** Sync runs every few minutes from cron, so an hour without a run means it stopped */
 	public const SYNC_STALE_SECONDS = 3600;
+	public const CACHE_SECONDS = 30;
 
 	public function __construct(
 		private readonly Client $client,
@@ -26,17 +29,30 @@ class StatusReport {
 		private readonly Schema $schema,
 		private readonly Config $config,
 		private readonly IConnectionProvider $connectionProvider,
-		private readonly Breaker $breaker
+		private readonly Breaker $breaker,
+		private readonly BagOStuff $cache
 	) {
 	}
 
 	/**
 	 * @param bool $detailed Also list document counts per namespace and every index of this wiki
-	 * @return array With `healthy`, `backend` (who answers searches now: `meilisearch`, `database`
-	 *  or `none`), `problems` (codes, empty when healthy), `server`, `breakeropen`, `fallback`,
-	 *  `index`, `documents`, and when detailed `namespaces` and `indexes`. Times are ISO 8601.
+	 * @return array With `generated` (when the report was collected), `healthy`, `backend` (who
+	 *  answers searches now: `meilisearch`, `database` or `none`), `problems` (codes, empty when
+	 *  healthy), `server`, `breakeropen`, `fallback`, `index`, `documents`, and when detailed
+	 *  `namespaces` and `indexes`. Times are ISO 8601.
 	 */
 	public function collect( bool $detailed ): array {
+		$key = $this->cache->makeKey(
+			'meilisearch-status', $this->indexNames->prefix(), $detailed ? 'detailed' : 'summary' );
+		return $this->cache->getWithSetCallback(
+			$key,
+			self::CACHE_SECONDS,
+			fn () => $this->collectNow( $detailed )
+		);
+	}
+
+	private function collectNow( bool $detailed ): array {
+		$generated = self::isoTime( ConvertibleTimestamp::time() );
 		$server = $this->probeServer();
 		$state = $this->readState();
 		$indexStats = $server['reachable'] ? $this->indexStats() : [];
@@ -59,6 +75,7 @@ class StatusReport {
 		$problems = $this->findProblems( $server, $index, $documents, $breakerOpen, $lastSync );
 		$answersFromMeilisearch = $server['reachable'] && $index['ready'] && !$breakerOpen;
 		$report = [
+			'generated' => $generated,
 			'healthy' => $problems === [],
 			'backend' => $answersFromMeilisearch ? 'meilisearch' : ( $fallback ? 'database' : 'none' ),
 			'problems' => $problems,

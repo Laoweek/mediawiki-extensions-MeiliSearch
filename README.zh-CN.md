@@ -116,7 +116,7 @@ wiki 的 Web 服务器和运行维护脚本的主机要能通过 HTTP 访问 Mei
 | `$wgMeiliSearchUrl` | `http://meilisearch:7700` | 服务器地址 |
 | `$wgMeiliSearchApiKey` | `null` | wiki 服务器搜索和写入时用的密钥，不会发给浏览器。服务器没有主密钥时为 `null` |
 | `$wgMeiliSearchIndexPrefix` | `$wgDBname`，设置了 `$wgDBprefix` 时后接 `_` 和 `$wgDBprefix` | 本 wiki 索引名的前缀，让多个 wiki 共用一台服务器。字母、数字、`_` 和 `-` 以外的字符变成 `_` |
-| `$wgMeiliSearchExcludeSelectors` | `[]` | 额外不进索引的元素，例如 `[ '.navbox' ]`。支持标签名、类、ID、`div.navbox` 这样的组合，以及用空格分隔的后代选择 |
+| `$wgMeiliSearchExcludeSelectors` | `[]` | 额外不进索引的元素，例如 `[ '.navbox' ]`。支持标签名、类、ID、`div.navbox` 这样的组合，以及用空格分隔的后代选择。遇到其他选择器时，Sync 报错并指出是哪一个 |
 | `$wgMeiliSearchCategoryRanks` | `[]` | 分类名（不带名字空间）到排名的映射，取值 0 到 9。页面取其分类中的最高排名，没有匹配的分类时为 1，消歧义页（Disambiguator 的 `__DISAMBIG__`）为 0 |
 | `$wgMeiliSearchDescriptionProperty` | `null` | 没有其他扩展提供描述时，在搜索建议和 REST 结果中作为页面描述显示的页面属性，例如 `description` |
 | `$wgMeiliSearchSettings` | `[]` | 页面索引的 Meilisearch 设置，例如 `synonyms` 或 `stopWords`。每个顶层键整体替换计算所得的同名值。提供摘要的章节索引保持计算所得的设置 |

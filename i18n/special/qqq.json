@@ -59,6 +59,7 @@
 	"meilisearch-status-backend-database": "Value of {{msg-mw|meilisearch-status-backend}}.",
 	"meilisearch-status-backend-none": "Value of {{msg-mw|meilisearch-status-backend}}.",
 	"meilisearch-status-reachable": "Row label on [[Special:SearchStatus]].",
+	"meilisearch-status-generated": "Row label on [[Special:SearchStatus]]: when the report was collected. Each web server collects it at most every 30 seconds.",
 	"meilisearch-status-version": "Row label on [[Special:SearchStatus]].",
 	"meilisearch-status-latency": "Row label on [[Special:SearchStatus]]: how long a minimal search on the index took.",
 	"meilisearch-status-milliseconds": "A duration in milliseconds.\n\nParameters:\n* $1 - number of milliseconds",

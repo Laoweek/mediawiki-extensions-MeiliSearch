@@ -95,7 +95,8 @@ return [
 	'MeiliSearch.Schema' => static function ( MediaWikiServices $services ): Schema {
 		return new Schema(
 			$services->getMainConfig(),
-			$services->get( 'MeiliSearch.LanguageProfile' )
+			$services->get( 'MeiliSearch.LanguageProfile' ),
+			$services->getHookContainer()
 		);
 	},
 
@@ -107,7 +108,8 @@ return [
 			$services->get( 'MeiliSearch.Schema' ),
 			$services->getMainConfig(),
 			$services->getConnectionProvider(),
-			$services->get( 'MeiliSearch.Breaker' )
+			$services->get( 'MeiliSearch.Breaker' ),
+			$services->getLocalServerObjectCache()
 		);
 	},
 ];

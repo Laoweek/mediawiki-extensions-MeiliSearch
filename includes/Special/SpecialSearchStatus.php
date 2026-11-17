@@ -88,6 +88,7 @@ class SpecialSearchStatus extends SpecialPage {
 		$rows = [
 			// meilisearch-status-backend-meilisearch, -database, -none
 			'meilisearch-status-backend' => $this->msg( 'meilisearch-status-backend-' . $report['backend'] )->escaped(),
+			'meilisearch-status-generated' => $this->time( $report['generated'] ),
 			'meilisearch-status-reachable' => $this->yesNo( $server['reachable'] ),
 			'meilisearch-status-version' => $this->text( $server['version'] ),
 			'meilisearch-status-latency' => $server['latencyms'] === null

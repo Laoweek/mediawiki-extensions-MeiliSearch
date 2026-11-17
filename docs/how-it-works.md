@@ -24,7 +24,7 @@ For wikitext pages, `includes/Document/TextExtractor.php` reads the HTML the par
 | `audio`, `video`, `style`, `sup.reference`, `.mw-cite-backlink`, `h1` to `h6`, `.autocollapse`, `.navigation-not-searchable`, `.wbmi-entityview-emptyCaption`, `.mw-editsection`, and `$wgMeiliSearchExcludeSelectors` | Removed |
 | `.thumbcaption`, `figcaption`, `table`, `.rellink`, `.dablink`, `.searchaux` | Moved to `auxiliary_text`, out of the body and section text |
 
-`$wgMeiliSearchExcludeSelectors` accepts tag names, `.class`, `#id`, combinations such as `div.navbox`, and spaces between ancestor and descendant. Any other selector makes the document build of every wikitext page fail with "Unsupported selector".
+`$wgMeiliSearchExcludeSelectors` accepts tag names, `.class`, `#id`, combinations such as `div.navbox`, and spaces between ancestor and descendant. Sync refuses any other selector: it stops with "Sync failed: Unsupported selector" and the selector, records that as the last error, and starts no build.
 
 ### Pages index
 
@@ -135,7 +135,7 @@ MediaWiki first looks for a page with the exact title or a simple change of case
 1. It parses the text as a title. A namespace prefix limits the lookup to that namespace, with Media treated as File, and without one the lookup covers `$wgContentNamespaces`. Special pages are skipped.
 2. It folds the text into a key: NFKC normalization, lower case, then removal of whitespace, punctuation, symbols, separators and control characters.
 3. When exactly one page in those namespaces has the key in `name_keys` and the page exists, Enter goes to that page.
-4. Otherwise it looks the key up in `heading_keys` of the sections index, when the key is longer than one character, together with the code key of the text. When the matching sections it fetches, at most three, are all on one page, Enter goes to the anchor of the first.
+4. Otherwise it looks the key up in `heading_keys` of the sections index, when the key is longer than one character, together with the code key of the text. It asks for at most one matching section per page. When only one page has a match, Enter goes to the anchor of that section.
 
 | Typed | Key | Goes to |
 |---|---|---|
@@ -218,7 +218,7 @@ $wgHooks['MeiliSearchNameVariants'][] = static function ( string $name, array &$
 };
 ```
 
-An extension registers it in `extension.json` with `"Hooks": { "MeiliSearchNameVariants": "<handler>" }` and a method `onMeiliSearchNameVariants( string $name, array &$fields )`. Handlers are not part of the schema hash, so run `MeiliSearch:Sync --rebuild` after adding or changing one.
+An extension registers it in `extension.json` with `"Hooks": { "MeiliSearchNameVariants": "<handler>" }` and a method `onMeiliSearchNameVariants( string $name, array &$fields )`. The list of registered handlers is part of the schema hash, so adding or removing one makes the next Sync run rebuild. A change inside an existing handler does not change the hash, so run `MeiliSearch:Sync --rebuild` after one.
 
 ### `$wgMeiliSearchSettings`
 

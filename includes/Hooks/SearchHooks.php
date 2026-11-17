@@ -126,8 +126,8 @@ class SearchHooks implements SearchGetNearMatchHook, SearchResultProvideDescript
 	 * @return Title|null The only existing page with this name key
 	 */
 	private function findUniqueName( string $key, array $namespaces ): ?Title {
-		$hits = $this->lookUp(
-			$this->indexNames->pages(), Filter::equals( 'name_keys', $key ), $namespaces, [ 'namespace', 'title' ] );
+		$hits = $this->lookUp( $this->indexNames->pages(), Filter::equals( 'name_keys', $key ), $namespaces,
+			[ 'attributesToRetrieve' => [ 'namespace', 'title' ], 'limit' => 2 ] );
 		if ( $hits === null || count( $hits ) !== 1 ) {
 			return null;
 		}
@@ -148,8 +148,10 @@ class SearchHooks implements SearchGetNearMatchHook, SearchResultProvideDescript
 		}
 		$keyFilter = '(' . implode( ' OR ', array_map(
 			static fn ( string $headingKey ) => Filter::equals( 'heading_keys', $headingKey ), $keys ) ) . ')';
-		$hits = $this->lookUp( $this->indexNames->sections(), $keyFilter, $namespaces, [ 'page_id', 'anchor' ] );
-		if ( !$hits || count( array_unique( array_column( $hits, 'page_id' ) ) ) !== 1 ) {
+		// One hit per page, so a second hit means a second page.
+		$hits = $this->lookUp( $this->indexNames->sections(), $keyFilter, $namespaces,
+			[ 'attributesToRetrieve' => [ 'page_id', 'anchor' ], 'distinct' => 'page_id', 'limit' => 2 ] );
+		if ( !$hits || count( $hits ) !== 1 ) {
 			return null;
 		}
 		$page = Title::newFromID( (int)$hits[0]['page_id'] );
@@ -157,15 +159,15 @@ class SearchHooks implements SearchGetNearMatchHook, SearchResultProvideDescript
 	}
 
 	/**
-	 * Documents that match a key filter, at most three.
+	 * Documents that match a key filter.
 	 *
 	 * @param string $index
 	 * @param string $keyFilter Meilisearch filter on a key field
 	 * @param int[] $namespaces
-	 * @param string[] $fields Fields to retrieve
+	 * @param array $parameters Further search parameters, at least attributesToRetrieve and limit
 	 * @return array[]|null Null when Meilisearch cannot be asked now
 	 */
-	private function lookUp( string $index, string $keyFilter, array $namespaces, array $fields ): ?array {
+	private function lookUp( string $index, string $keyFilter, array $namespaces, array $parameters ): ?array {
 		if ( $this->breaker->isOpen() ) {
 			$this->logSkipped( 'circuit breaker open' );
 			return null;
@@ -179,9 +181,8 @@ class SearchHooks implements SearchGetNearMatchHook, SearchResultProvideDescript
 			return $this->client->search( $index, [
 				'q' => '',
 				'filter' => [ $keyFilter, Filter::in( 'namespace', $namespaces ) ],
-				'attributesToRetrieve' => $fields,
-				'limit' => 3,
-			] + ( $locale === null ? [] : [ 'locales' => [ $locale ] ] ), Client::COMPLETION_TIMEOUT )['hits'];
+			] + $parameters + ( $locale === null ? [] : [ 'locales' => [ $locale ] ] ),
+				Client::COMPLETION_TIMEOUT )['hits'];
 		} catch ( MeiliSearchException $e ) {
 			$this->breaker->recordFailure( $e );
 			$this->logSkipped( $e->getMessage() );
