@@ -6,7 +6,8 @@ wfLoadExtension( 'ParserFunctions' );
 wfLoadExtension( 'MeiliSearch' );
 
 $wgSearchType = MediaWiki\Extension\MeiliSearch\MeiliSearchEngine::class;
-// The throwaway Meilisearch container that run.sh starts. run.sh appends $wgMeiliSearchApiKey.
+// The throwaway Meilisearch container that run.sh starts. run.sh appends this setting with the
+// container's actual name, and $wgMeiliSearchApiKey.
 $wgMeiliSearchUrl = 'http://e2e-meili:7700';
 $wgMeiliSearchCategoryRanks = [ 'Featured articles' => 5, '优良条目' => 5 ];
 $wgMeiliSearchSettings = [ 'synonyms' => [ 'athenaeum' => [ 'library' ] ] ];

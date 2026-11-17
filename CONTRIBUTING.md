@@ -47,7 +47,9 @@ You need Docker, `curl` and `jq`. Each must pass before a pull request is merged
 `tests/e2e/run.sh` installs a throwaway MediaWiki with SQLite and a throwaway Meilisearch,
 imports the fixture wiki, builds the index and checks every search surface over HTTP, including
 live edits, deletions, recorded misses and the fallback while Meilisearch is stopped. It binds
-`127.0.0.1:8080` and `127.0.0.1:7700`, so stop anything else on those ports first. Pick the images
+`127.0.0.1:8080` and `127.0.0.1:7700`. When something else uses those ports, pick others with
+`E2E_MW_PORT` and `E2E_MEILI_PORT`, and to run beside another run from a separate checkout, also
+give its containers another name prefix with `E2E_NAME` (default `e2e`). Pick the images
 with `MEDIAWIKI_TEST_IMAGE` (default `mediawiki:1.43`) and `MEILISEARCH_TEST_IMAGE` (default
 `getmeili/meilisearch:v1.56`), for example
 `MEDIAWIKI_TEST_IMAGE=mediawiki:1.46 tests/e2e/run.sh zh`.

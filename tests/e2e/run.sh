@@ -12,7 +12,10 @@
 #   MEDIAWIKI_TEST_IMAGE    official MediaWiki image, default mediawiki:1.43
 #   MEILISEARCH_TEST_IMAGE  Meilisearch image, default getmeili/meilisearch:v1.56
 #   COMPOSER_TEST_IMAGE     Composer image that installs the extension's dependencies, default composer:2
-# It binds 127.0.0.1:8080 and 127.0.0.1:7700 and removes its containers when it ends.
+# It binds 127.0.0.1:8080 and 127.0.0.1:7700 and removes its containers when it ends. To run
+# beside something else on those ports, or beside another run from a separate checkout, set:
+#   E2E_MW_PORT, E2E_MEILI_PORT  the two host ports, default 8080 and 7700
+#   E2E_NAME                     prefix of the container and network names, default e2e
 #
 # Prints one PASS or FAIL line per check and a summary. When a check fails it prints the
 # MediaWiki and Meilisearch logs and exits 1.
@@ -32,16 +35,19 @@ FIXTURE_LANG=$1
 EXT_DIR=$(cd "$E2E_DIR/../.." && pwd)
 CASES=$E2E_DIR/fixtures/$FIXTURE_LANG/cases.json
 
-NETWORK=e2e-search
-MW=e2e-mw
-MEILI=e2e-meili
+E2E_NAME=${E2E_NAME:-e2e}
+NETWORK=$E2E_NAME-search
+MW=$E2E_NAME-mw
+MEILI=$E2E_NAME-meili
+MW_PORT=${E2E_MW_PORT:-8080}
+MEILI_PORT=${E2E_MEILI_PORT:-7700}
 # Master key of the test container. The wiki gets the narrower key that create_wiki_key makes.
 MEILI_KEY=e2e-throwaway-master-key-not-a-secret
 WIKI_KEY=
 ADMIN_USER=Admin
 ADMIN_PASSWORD=e2e-admin-password-not-a-secret
-BASE=http://127.0.0.1:8080
-MEILI_URL=http://127.0.0.1:7700
+BASE=http://127.0.0.1:$MW_PORT
+MEILI_URL=http://127.0.0.1:$MEILI_PORT
 MW_EXT=/var/www/html/extensions/MeiliSearch
 MW_FIXTURES=$MW_EXT/tests/e2e/fixtures/$FIXTURE_LANG
 SRPROP='snippet|titlesnippet|redirecttitle|redirectsnippet|sectiontitle|sectionsnippet|timestamp|size|wordcount'
@@ -271,9 +277,9 @@ install_composer_dependencies() {
 
 start_containers() {
   docker network create "$NETWORK" >/dev/null
-  docker run -d --name "$MEILI" --network "$NETWORK" -p 127.0.0.1:7700:7700 \
+  docker run -d --name "$MEILI" --network "$NETWORK" -p "127.0.0.1:$MEILI_PORT:7700" \
     -e MEILI_MASTER_KEY="$MEILI_KEY" -e MEILI_NO_ANALYTICS=true "$MEILI_IMAGE" >/dev/null
-  docker run -d --name "$MW" --network "$NETWORK" -p 127.0.0.1:8080:80 \
+  docker run -d --name "$MW" --network "$NETWORK" -p "127.0.0.1:$MW_PORT:80" \
     -v "$EXT_DIR:$MW_EXT:ro" "$MEDIAWIKI_TEST_IMAGE" >/dev/null
 }
 
@@ -308,6 +314,7 @@ install_wiki() {
   {
     docker exec "$MW" cat /var/www/data/LocalSettings.php
     echo "require_once __DIR__ . '/extensions/MeiliSearch/tests/e2e/LocalSettings.e2e.php';"
+    echo "\$wgMeiliSearchUrl = 'http://$MEILI:7700';"
     echo "\$wgMeiliSearchApiKey = '$WIKI_KEY';"
   } | docker exec -i "$MW" sh -c 'cat > /var/www/html/LocalSettings.php'
 }
