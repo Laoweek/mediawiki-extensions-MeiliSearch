@@ -116,7 +116,7 @@ Until the first build finishes, searches use the database search. `Special:Searc
 | `$wgMeiliSearchUrl` | `http://meilisearch:7700` | Server address |
 | `$wgMeiliSearchApiKey` | `null` | Key the wiki's servers use for searches and writes. Never sent to browsers. `null` for a server without a master key |
 | `$wgMeiliSearchIndexPrefix` | `$wgDBname`, followed by `_` and `$wgDBprefix` when set | Prefix of this wiki's index names, so several wikis can share one server. Characters other than letters, digits, `_` and `-` become `_` |
-| `$wgMeiliSearchExcludeSelectors` | `[]` | Extra elements to leave out of the index, for example `[ '.navbox' ]`. Tag names, classes, IDs, combinations such as `div.navbox`, and descendants separated by spaces |
+| `$wgMeiliSearchExcludeSelectors` | `[]` | Extra elements to leave out of the index, for example `[ '.navbox' ]`. Tag names, classes, IDs, combinations such as `div.navbox`, and descendants separated by spaces. Sync stops with an error that names any other selector |
 | `$wgMeiliSearchCategoryRanks` | `[]` | Category name (without namespace) to rank, 0 to 9. A page takes its highest rank, 1 when no category matches, and 0 when it is a disambiguation page (Disambiguator's `__DISAMBIG__`) |
 | `$wgMeiliSearchDescriptionProperty` | `null` | Page property shown as the description in suggestions and REST results when no other extension provides one, for example `description` |
 | `$wgMeiliSearchSettings` | `[]` | Meilisearch settings for the pages index, for example `synonyms` or `stopWords`. Each top-level key replaces the computed value of that key. The sections index, which supplies snippets, keeps its computed settings |

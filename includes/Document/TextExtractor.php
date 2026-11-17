@@ -194,6 +194,14 @@ class TextExtractor {
 	}
 
 	/**
+	 * @param string[] $selectors
+	 * @throws InvalidArgumentException Naming the first selector with syntax this class does not support
+	 */
+	public static function checkSelectors( array $selectors ): void {
+		array_map( [ self::class, 'toXPath' ], $selectors );
+	}
+
+	/**
 	 * Converts a simple CSS selector to an XPath query.
 	 *
 	 * @throws InvalidArgumentException For selectors with other syntax

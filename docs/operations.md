@@ -265,7 +265,7 @@ php maintenance/run.php MeiliSearch:EvaluateSearch --file=queries.tsv --min-top1
 | `unreachable` with HTTP 401 or 403 in "Server error" | The key is missing or wrong | Create the key as the README shows and set `$wgMeiliSearchApiKey` |
 | Sync prints "Another sync of this wiki is running" every time | A run still holds the lock | Normal while a long run works. Otherwise find and stop the stuck process |
 | Sync prints "The last build with schema … failed" | The failed-build guard abandoned the build | Read the log for `Could not build` or `Could not render`, fix the cause, run Sync with `--rebuild` |
-| The log names `Unsupported selector` | `$wgMeiliSearchExcludeSelectors` has a selector the extension cannot read | Use tag names, `.class`, `#id`, combinations such as `div.navbox` and spaces between ancestor and descendant |
+| Sync fails with `Unsupported selector` | `$wgMeiliSearchExcludeSelectors` has a selector the extension cannot read. Sync starts no build until it is fixed | Use tag names, `.class`, `#id`, combinations such as `div.navbox` and spaces between ancestor and descendant |
 | `Sync failed: Meilisearch task … still … after 120 s` | Meilisearch is busy with earlier tasks | Let the next run continue. It retries the same batch |
 | Sync pauses with "the host has only … MB of memory available" | Less memory available than `--min-free-mb` | Free memory, or lower `--min-free-mb` if the host can spare it |
 | `drift` stays, the log has `queued a job instead` | Live updates fail and the jobs do not run | Check that MediaWiki's job queue runs and that Meilisearch accepts writes |

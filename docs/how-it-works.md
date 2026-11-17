@@ -24,7 +24,7 @@ For wikitext pages, `includes/Document/TextExtractor.php` reads the HTML the par
 | `audio`, `video`, `style`, `sup.reference`, `.mw-cite-backlink`, `h1` to `h6`, `.autocollapse`, `.navigation-not-searchable`, `.wbmi-entityview-emptyCaption`, `.mw-editsection`, and `$wgMeiliSearchExcludeSelectors` | Removed |
 | `.thumbcaption`, `figcaption`, `table`, `.rellink`, `.dablink`, `.searchaux` | Moved to `auxiliary_text`, out of the body and section text |
 
-`$wgMeiliSearchExcludeSelectors` accepts tag names, `.class`, `#id`, combinations such as `div.navbox`, and spaces between ancestor and descendant. Any other selector makes the document build of every wikitext page fail with "Unsupported selector".
+`$wgMeiliSearchExcludeSelectors` accepts tag names, `.class`, `#id`, combinations such as `div.navbox`, and spaces between ancestor and descendant. Sync refuses any other selector: it stops with "Sync failed: Unsupported selector" and the selector, records that as the last error, and starts no build.
 
 ### Pages index
 
