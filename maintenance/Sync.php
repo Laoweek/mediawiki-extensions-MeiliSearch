@@ -1,0 +1,560 @@
+<?php
+
+namespace MediaWiki\Extension\MeiliSearch\Maintenance;
+
+use Exception;
+use MediaWiki\Extension\MeiliSearch\Client;
+use MediaWiki\Extension\MeiliSearch\Indexer;
+use MediaWiki\Extension\MeiliSearch\IndexNames;
+use MediaWiki\Extension\MeiliSearch\IndexState;
+use MediaWiki\Extension\MeiliSearch\MeiliSearchException;
+use MediaWiki\Extension\MeiliSearch\Misses\MissRecorder;
+use MediaWiki\Extension\MeiliSearch\Schema;
+use MediaWiki\Maintenance\Maintenance;
+use Wikimedia\Timestamp\ConvertibleTimestamp;
+
+// @codeCoverageIgnoreStart
+$IP = getenv( 'MW_INSTALL_PATH' ) ?: __DIR__ . '/../../..';
+require_once "$IP/maintenance/Maintenance.php";
+// @codeCoverageIgnoreEnd
+
+/**
+ * Does whatever the indexes need, within a time and memory budget, so it can run from cron
+ * every few minutes: starts a full build when there are no indexes or their schema is outdated,
+ * continues a running build, swaps finished builds in, and reconciles the index with the wiki.
+ *
+ * A full build fills <index>_next copies while live edits go to both copies, then swaps both
+ * pairs in one task. Every step saves its progress, so a run killed at any point is resumed
+ * by the next one.
+ */
+class Sync extends Maintenance {
+	private const BATCH_SIZE = 50;
+	private const MEMORY_LIMIT_MB = 512;
+	private const RECONCILE_INTERVAL = 3600;
+	private const MISSES_MAX_AGE_DAYS = 90;
+	private const TASK_TIMEOUT = 120.0;
+	private const ID_PAGE_SIZE = 10000;
+	private const DELETE_BATCH_SIZE = 500;
+	/** A build may fail this many pages, or 2% of them when that is more, and still be swapped in. */
+	private const MAX_FAILED_PAGES = 10;
+
+	private Client $client;
+	private IndexNames $indexNames;
+	private IndexState $indexState;
+	private Schema $schema;
+	private Indexer $indexer;
+	private MissRecorder $missRecorder;
+
+	private float $startTime;
+	private int $maxSeconds;
+	private int $minFreeMb;
+	private float $slowestBatch = 0.0;
+	private ?array $state = null;
+
+	public function __construct() {
+		parent::__construct();
+		$this->requireExtension( 'MeiliSearch' );
+		$this->addDescription( 'Build, swap and reconcile the Meilisearch indexes as needed. ' .
+			'Run it from cron every few minutes.' );
+		$this->addOption( 'rebuild', 'Start a new full build even when the schema has not changed' );
+		$this->addOption( 'status', 'Print the state of the indexes and exit' );
+		$this->addOption( 'max-seconds', 'Start no new work after this many seconds (default 240)', false, true );
+		$this->addOption( 'min-free-mb',
+			'Stop when the host has less memory available than this many MB (default 400)', false, true );
+	}
+
+	public function execute() {
+		$services = $this->getServiceContainer();
+		$this->client = $services->get( 'MeiliSearch.Client' );
+		$this->indexNames = $services->get( 'MeiliSearch.IndexNames' );
+		$this->indexState = $services->get( 'MeiliSearch.IndexState' );
+		$this->schema = $services->get( 'MeiliSearch.Schema' );
+		$this->indexer = $services->get( 'MeiliSearch.Indexer' );
+		$this->missRecorder = $services->get( 'MeiliSearch.MissRecorder' );
+		$this->startTime = microtime( true );
+		$this->maxSeconds = (int)$this->getOption( 'max-seconds', 240 );
+		$this->minFreeMb = (int)$this->getOption( 'min-free-mb', 400 );
+
+		if ( $this->hasOption( 'status' ) ) {
+			$this->printStatus();
+			return;
+		}
+
+		$dbw = $this->getPrimaryDB();
+		$lockName = 'meilisearch-sync-' . $this->indexNames->prefix();
+		if ( !$dbw->lock( $lockName, __METHOD__, 0 ) ) {
+			$this->output( "Another sync of this wiki is running, so this one exits.\n" );
+			return;
+		}
+		$error = null;
+		try {
+			$this->sync();
+		} catch ( Exception $e ) {
+			$error = $e->getMessage();
+			$this->recordError( $error );
+		} finally {
+			$dbw->unlock( $lockName, __METHOD__ );
+		}
+		if ( $error !== null ) {
+			$this->fatalError( "Sync failed: $error" );
+		}
+	}
+
+	private function sync(): void {
+		$this->ensureIndex( $this->indexNames->meta(), null );
+		$this->missRecorder->ensureIndex();
+		$this->indexState->invalidate();
+		$this->state = $this->indexState->get();
+		$hash = $this->schema->hash();
+
+		if ( $this->state['ready'] && !$this->activeIndexesExist() ) {
+			$this->output( "The active indexes are missing, so they are rebuilt.\n" );
+			$this->state['ready'] = false;
+			$this->state['schema'] = null;
+		}
+
+		$building = $this->state['building'];
+		if ( $building && $building['schema'] !== $hash ) {
+			$this->output( "The schema changed to $hash during the build, so the build starts over.\n" );
+			$this->startBuild( $hash );
+		} elseif ( $building && $this->hasOption( 'rebuild' ) ) {
+			$this->output( "The running build starts over, as --rebuild asks.\n" );
+			$this->startBuild( $hash );
+		} elseif ( !$building ) {
+			$reason = $this->buildReason( $hash );
+			if ( $reason !== null ) {
+				$this->output( "$reason, so a full build starts.\n" );
+				$this->startBuild( $hash );
+			} else {
+				$this->cleanUp();
+			}
+		}
+
+		if ( $this->state['building'] ) {
+			if ( !$this->build() ) {
+				$this->saveRun();
+				return;
+			}
+			if ( $this->buildFailed() ) {
+				$this->abandonBuild();
+				$this->saveRun();
+				return;
+			}
+			$this->finishBuild();
+		}
+		$this->reconcile();
+		$this->missRecorder->prune( self::MISSES_MAX_AGE_DAYS );
+		$this->saveRun();
+	}
+
+	private function buildReason( string $hash ): ?string {
+		if ( $this->hasOption( 'rebuild' ) ) {
+			return '--rebuild was given';
+		}
+		if ( $this->state['failedSchema'] === $hash ) {
+			$this->output( "The last build with schema $hash failed, see the last error. " .
+				"Fix the cause, then run with --rebuild.\n" );
+			return null;
+		}
+		if ( !$this->state['ready'] ) {
+			return 'There are no complete indexes yet';
+		}
+		if ( $this->state['schema'] !== $hash ) {
+			return "The schema changed from {$this->state['schema']} to $hash";
+		}
+		return null;
+	}
+
+	/**
+	 * Creates empty _next indexes and records the build. The active indexes must exist too,
+	 * because live edits go to both and the swap needs both.
+	 */
+	private function startBuild( string $hash ): void {
+		foreach ( $this->settingsByIndex() as $index => $settings ) {
+			$this->ensureIndex( $index, $settings );
+			$this->resetIndex( $this->indexNames->next( $index ), $settings );
+		}
+		$nextPages = $this->client->getIndex( $this->indexNames->next( $this->indexNames->pages() ) );
+
+		$total = (int)$this->getReplicaDB()->newSelectQueryBuilder()
+			->select( 'COUNT(*)' )
+			->from( 'page' )
+			->where( [ 'page_is_redirect' => 0 ] )
+			->caller( __METHOD__ )
+			->fetchField();
+		$this->state['building'] = [
+			'schema' => $hash,
+			'cursor' => 0,
+			'total' => $total,
+			'done' => 0,
+			'started' => time(),
+			// Tells finishBuild() whether a killed run already swapped.
+			'createdAt' => $nextPages['createdAt'],
+			'failed' => 0,
+		];
+		$this->state['failedSchema'] = null;
+		$this->indexState->save( $this->state );
+		$this->output( "Started a full build of $total pages with schema $hash.\n" );
+	}
+
+	/**
+	 * @return bool Whether every page has been indexed
+	 */
+	private function build(): bool {
+		$this->waitForCaches( $this->state['building']['started'],
+			'so every server also writes edits to the new indexes' );
+		$targets = [
+			'pages' => [ $this->indexNames->next( $this->indexNames->pages() ) ],
+			'sections' => [ $this->indexNames->next( $this->indexNames->sections() ) ],
+		];
+		while ( true ) {
+			$building = $this->state['building'];
+			$stopReason = $this->stopReason();
+			if ( $stopReason !== null ) {
+				$this->output( "The build pauses after page {$building['cursor']}: $stopReason. " .
+					"The next run continues it.\n" );
+				return false;
+			}
+			$pageIds = array_map( 'intval', $this->getReplicaDB()->newSelectQueryBuilder()
+				->select( 'page_id' )
+				->from( 'page' )
+				->where( [ 'page_is_redirect' => 0 ] )
+				->andWhere( $this->getReplicaDB()->expr( 'page_id', '>', $building['cursor'] ) )
+				->orderBy( 'page_id' )
+				->limit( self::BATCH_SIZE )
+				->caller( __METHOD__ )
+				->fetchFieldValues() );
+			if ( !$pageIds ) {
+				return true;
+			}
+
+			$batchStart = microtime( true );
+			$failed = $this->indexer->indexInto( $pageIds, $targets, self::TASK_TIMEOUT );
+			$this->slowestBatch = max( $this->slowestBatch, microtime( true ) - $batchStart );
+
+			$building['cursor'] = end( $pageIds );
+			$building['done'] += count( $pageIds );
+			$building['failed'] = ( $building['failed'] ?? 0 ) + count( $failed );
+			$this->state['building'] = $building;
+			$this->indexState->save( $this->state );
+			$this->output( sprintf( "Indexed pages %d to %d, %d of about %d done (%d%%).%s\n",
+				$pageIds[0], $building['cursor'], $building['done'], $building['total'],
+				min( 100, intdiv( 100 * $building['done'], max( 1, $building['total'] ) ) ),
+				$failed ? ' Could not index pages ' . implode( ', ', $failed ) . ', see the MeiliSearch log.' : ''
+			) );
+		}
+	}
+
+	/**
+	 * A build that could not index more than a few pages would replace a good index with a worse
+	 * one, for example when a setting breaks text extraction for every page.
+	 */
+	private function buildFailed(): bool {
+		$building = $this->state['building'];
+		$failed = $building['failed'] ?? 0;
+		return $failed > max( self::MAX_FAILED_PAGES, intdiv( $building['done'], 50 ) );
+	}
+
+	private function abandonBuild(): void {
+		$building = $this->state['building'];
+		foreach ( array_keys( $this->settingsByIndex() ) as $index ) {
+			$next = $this->indexNames->next( $index );
+			if ( $this->client->indexExists( $next ) ) {
+				$this->wait( $this->client->deleteIndex( $next ) );
+			}
+		}
+		$error = "The build with schema {$building['schema']} could not index {$building['failed']} of " .
+			"{$building['done']} pages, so it was not swapped in. The MeiliSearch log names the pages " .
+			"and the cause. Fix it, then run Sync with --rebuild.";
+		$this->state['building'] = null;
+		$this->state['failedSchema'] = $building['schema'];
+		$this->state['lastError'] = $error;
+		$this->indexState->save( $this->state );
+		$this->output( "$error\n" );
+	}
+
+	private function finishBuild(): void {
+		$pairs = [];
+		foreach ( $this->settingsByIndex() as $index => $settings ) {
+			$pairs[] = [ $index, $this->indexNames->next( $index ) ];
+		}
+		$activePages = $this->client->getIndex( $this->indexNames->pages() );
+		if ( $activePages && $activePages['createdAt'] === $this->state['building']['createdAt'] ) {
+			$this->output( "An earlier run already swapped in the new indexes.\n" );
+		} else {
+			foreach ( $this->settingsByIndex() as $index => $settings ) {
+				$this->ensureIndex( $index, $settings );
+			}
+			$this->wait( $this->client->swapIndexes( $pairs ) );
+		}
+
+		$schema = $this->state['building']['schema'];
+		$this->state['schema'] = $schema;
+		$this->state['ready'] = true;
+		$this->state['building'] = null;
+		// Edits that raced with the build are caught by comparing revision timestamps.
+		$this->state['lastReconcile'] = null;
+		$this->indexState->save( $this->state );
+		$this->output( "Swapped in the new indexes with schema $schema.\n" );
+
+		$this->waitForCaches( time(), 'so no server writes to the old indexes any more' );
+		foreach ( $pairs as [ $active, $next ] ) {
+			$this->wait( $this->client->deleteIndex( $next ) );
+			$this->output( "Deleted the old index, now named $next.\n" );
+			$this->client->compact( $active );
+			$this->output( "Queued the compaction of $active.\n" );
+		}
+	}
+
+	/**
+	 * Deletes indexes left by a run that was killed, or written to by a server that had not yet
+	 * seen the end of a build.
+	 */
+	private function cleanUp(): void {
+		foreach ( [ $this->indexNames->pages(), $this->indexNames->sections() ] as $index ) {
+			$next = $this->indexNames->next( $index );
+			if ( $this->client->indexExists( $next ) ) {
+				$this->wait( $this->client->deleteIndex( $next ) );
+				$this->output( "Deleted the leftover index $next.\n" );
+			}
+		}
+	}
+
+	/**
+	 * Compares the pages of the wiki with the pages index at most once an hour: indexes pages
+	 * that are missing or older than their latest revision, and removes pages that are gone.
+	 */
+	private function reconcile(): void {
+		if ( !$this->state['ready'] || $this->state['building'] ) {
+			return;
+		}
+		$last = $this->state['lastReconcile'];
+		if ( $last !== null && time() - $last < self::RECONCILE_INTERVAL ) {
+			return;
+		}
+		$stopReason = $this->stopReason();
+		if ( $stopReason !== null ) {
+			$this->output( "The reconcile waits for the next run: $stopReason.\n" );
+			return;
+		}
+
+		$indexed = $this->indexedTouchTimes();
+		$missing = [];
+		$outdated = [];
+		$dbr = $this->getReplicaDB();
+		$afterId = 0;
+		do {
+			$rows = $dbr->newSelectQueryBuilder()
+				->select( [ 'page_id', 'rev_timestamp' ] )
+				->from( 'page' )
+				->join( 'revision', null, 'rev_id = page_latest' )
+				->where( [ 'page_is_redirect' => 0 ] )
+				->andWhere( $dbr->expr( 'page_id', '>', $afterId ) )
+				->orderBy( 'page_id' )
+				->limit( self::ID_PAGE_SIZE )
+				->caller( __METHOD__ )
+				->fetchResultSet();
+			foreach ( $rows as $row ) {
+				$afterId = (int)$row->page_id;
+				if ( !isset( $indexed[$afterId] ) ) {
+					$missing[] = $afterId;
+				} elseif ( $indexed[$afterId] < (int)ConvertibleTimestamp::convert( TS_UNIX, $row->rev_timestamp ) ) {
+					$outdated[] = $afterId;
+				}
+				unset( $indexed[$afterId] );
+			}
+		} while ( $rows->numRows() === self::ID_PAGE_SIZE );
+		$extra = array_keys( $indexed );
+
+		$targets = [ 'pages' => [ $this->indexNames->pages() ], 'sections' => [ $this->indexNames->sections() ] ];
+		foreach ( array_chunk( $extra, self::DELETE_BATCH_SIZE ) as $chunk ) {
+			$this->indexer->deleteFrom( $chunk, $targets, self::TASK_TIMEOUT );
+		}
+		if ( $extra ) {
+			$this->output( 'Removed the documents of ' . count( $extra ) . " pages that are gone or redirects.\n" );
+		}
+
+		$stale = array_merge( $missing, $outdated );
+		$done = 0;
+		foreach ( array_chunk( $stale, self::BATCH_SIZE ) as $chunk ) {
+			$stopReason = $this->stopReason();
+			if ( $stopReason !== null ) {
+				$this->output( "The reconcile pauses after $done of " . count( $stale ) . " pages: $stopReason. " .
+					"The next run continues it.\n" );
+				return;
+			}
+			$batchStart = microtime( true );
+			$failed = $this->indexer->indexInto( $chunk, $targets, self::TASK_TIMEOUT );
+			$this->slowestBatch = max( $this->slowestBatch, microtime( true ) - $batchStart );
+			$done += count( $chunk );
+			$this->output( "Indexed $done of " . count( $stale ) . ' missing or outdated pages.' .
+				( $failed ? ' Could not index pages ' . implode( ', ', $failed ) . ', see the MeiliSearch log.' : '' ) .
+				"\n" );
+		}
+
+		$this->state['lastReconcile'] = time();
+		$this->output( sprintf( "Reconciled the index with the wiki: %d missing, %d outdated, %d removed.\n",
+			count( $missing ), count( $outdated ), count( $extra ) ) );
+	}
+
+	/**
+	 * @return array<int,int> Revision time stored in each document of the pages index, by page ID
+	 */
+	private function indexedTouchTimes(): array {
+		$touched = [];
+		$offset = 0;
+		do {
+			$response = $this->client->getDocuments( $this->indexNames->pages(), [
+				'fields' => [ 'id', 'touched' ],
+				'limit' => self::ID_PAGE_SIZE,
+				'offset' => $offset,
+			] );
+			foreach ( $response['results'] as $document ) {
+				$touched[(int)$document['id']] = (int)( $document['touched'] ?? 0 );
+			}
+			$offset += count( $response['results'] );
+		} while ( count( $response['results'] ) === self::ID_PAGE_SIZE );
+		return $touched;
+	}
+
+	/**
+	 * @return array<string,array> Settings of the active pages and sections indexes, by name
+	 */
+	private function settingsByIndex(): array {
+		return [
+			$this->indexNames->pages() => $this->schema->pageSettings(),
+			$this->indexNames->sections() => $this->schema->sectionSettings(),
+		];
+	}
+
+	private function activeIndexesExist(): bool {
+		return $this->client->indexExists( $this->indexNames->pages() )
+			&& $this->client->indexExists( $this->indexNames->sections() );
+	}
+
+	/**
+	 * Replaces an index with an empty one with these settings. A live write that lands between the
+	 * delete and the create makes Meilisearch create the index without settings, so the settings
+	 * are applied whether or not the create succeeds.
+	 */
+	private function resetIndex( string $uid, array $settings ): void {
+		if ( $this->client->indexExists( $uid ) ) {
+			$this->wait( $this->client->deleteIndex( $uid ) );
+		}
+		try {
+			$this->wait( $this->client->createIndex( $uid, 'id' ) );
+		} catch ( MeiliSearchException $e ) {
+			if ( $e->getMeiliCode() !== 'index_already_exists' ) {
+				throw $e;
+			}
+		}
+		$this->wait( $this->client->updateSettings( $uid, $settings ) );
+		$this->output( "Created the empty index $uid.\n" );
+	}
+
+	/**
+	 * Creates an index with its settings unless it exists.
+	 */
+	private function ensureIndex( string $uid, ?array $settings ): void {
+		if ( $this->client->indexExists( $uid ) ) {
+			return;
+		}
+		$this->wait( $this->client->createIndex( $uid, 'id' ) );
+		if ( $settings !== null ) {
+			$this->wait( $this->client->updateSettings( $uid, $settings ) );
+		}
+		$this->output( "Created the index $uid.\n" );
+	}
+
+	/**
+	 * Servers cache the state for IndexState::CACHE_TTL seconds, so they see a change only after that.
+	 */
+	private function waitForCaches( int $changedAt, string $why ): void {
+		$seconds = $changedAt + IndexState::CACHE_TTL + 1 - time();
+		if ( $seconds > 0 ) {
+			$this->output( "Waiting $seconds seconds $why.\n" );
+			sleep( $seconds );
+		}
+	}
+
+	/**
+	 * @return string|null Why no new batch should start, or null to go on
+	 */
+	private function stopReason(): ?string {
+		$elapsed = microtime( true ) - $this->startTime;
+		if ( $elapsed + $this->slowestBatch > $this->maxSeconds ) {
+			return sprintf( 'the run has used %d of its %d seconds', $elapsed, $this->maxSeconds );
+		}
+		$usedMb = intdiv( memory_get_usage( true ), 1024 * 1024 );
+		if ( $usedMb > self::MEMORY_LIMIT_MB ) {
+			return "this process uses $usedMb MB of memory";
+		}
+		$availableMb = $this->availableMemoryMb();
+		if ( $availableMb !== null && $availableMb < $this->minFreeMb ) {
+			return "the host has only $availableMb MB of memory available";
+		}
+		return null;
+	}
+
+	/**
+	 * @return int|null MemAvailable of the host, null where /proc/meminfo does not exist
+	 */
+	private function availableMemoryMb(): ?int {
+		$meminfo = is_readable( '/proc/meminfo' ) ? file_get_contents( '/proc/meminfo' ) : false;
+		if ( $meminfo === false || !preg_match( '/^MemAvailable:\s+(\d+) kB/m', $meminfo, $match ) ) {
+			return null;
+		}
+		return intdiv( (int)$match[1], 1024 );
+	}
+
+	private function wait( array $task ): void {
+		$this->client->waitForTask( $task, self::TASK_TIMEOUT );
+	}
+
+	private function saveRun(): void {
+		$this->state['lastSync'] = time();
+		if ( $this->state['failedSchema'] === null ) {
+			$this->state['lastError'] = null;
+		}
+		$this->indexState->save( $this->state );
+	}
+
+	private function recordError( string $error ): void {
+		try {
+			$state = $this->state ?? $this->indexState->get();
+			$state['lastError'] = $error;
+			$this->indexState->save( $state );
+		} catch ( Exception $e ) {
+			// Meilisearch is often the cause; the error is printed either way.
+		}
+	}
+
+	private function printStatus(): void {
+		$this->indexState->invalidate();
+		$state = $this->indexState->get();
+		$building = $state['building'];
+		$lines = [
+			'Index prefix: ' . $this->indexNames->prefix(),
+			'Ready: ' . ( $state['ready'] ? 'yes' : 'no' ),
+			'Active schema: ' . ( $state['schema'] ?? 'none' ) . ', expected ' . $this->schema->hash(),
+			'Build: ' . ( $building
+				? sprintf( '%d of about %d pages (schema %s, cursor %d, started %s)', $building['done'],
+					$building['total'], $building['schema'], $building['cursor'],
+					self::formatTime( $building['started'] ) )
+				: 'none' ),
+			'Last sync: ' . self::formatTime( $state['lastSync'] ),
+			'Last reconcile: ' . self::formatTime( $state['lastReconcile'] ),
+			'Last error: ' . ( $state['lastError'] ?? 'none' ),
+		];
+		$this->output( implode( "\n", $lines ) . "\n" );
+	}
+
+	private static function formatTime( ?int $timestamp ): string {
+		return $timestamp === null ? 'never' : gmdate( 'Y-m-d H:i:s', $timestamp ) . ' UTC';
+	}
+}
+
+// @codeCoverageIgnoreStart
+$maintClass = Sync::class;
+require_once RUN_MAINTENANCE_IF_MAIN;
+// @codeCoverageIgnoreEnd

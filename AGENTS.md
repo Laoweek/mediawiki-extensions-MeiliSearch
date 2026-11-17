@@ -1,0 +1,34 @@
+# MeiliSearch
+
+A MediaWiki 1.43+ extension that replaces the built-in search with Meilisearch: search-box
+suggestions, Enter, Special:Search and the search APIs, with indexing on edits, a cron-driven
+`MeiliSearch:Sync` that builds and swaps indexes, a status page and a fallback to the database
+search.
+
+- The repository root is the extension. `README.md` is the overview for wiki operators,
+  `docs/operations.md` and `docs/how-it-works.md` hold the details, and `CONTRIBUTING.md` is the
+  human version of this file.
+- `README.zh-CN.md` is a translation of `README.md`. Change both together.
+
+## Rules
+
+- **Content agnostic.** No code, default or message may assume a particular wiki, category,
+  template or language. Site-specific choices are settings. The fixtures in
+  `tests/e2e/fixtures/` are made up and stay that way.
+- **Search never breaks the wiki.** Every Meilisearch call has a timeout and a fallback.
+- **No manual steps for operators.** Changes to documents or index settings change the schema
+  hash, so Sync rebuilds by itself.
+- **The README's key is tested.** `tests/e2e/run.sh` creates the wiki's Meilisearch key with the
+  same actions as README.md, Install. Change both together.
+
+## Done means green
+
+Needs Docker, curl and jq.
+
+| You changed | Run | Pass |
+| --- | --- | --- |
+| anything | `scripts/lint.sh` | ends `all lint checks passed` |
+| PHP, `extension.json`, `i18n/`, fixtures | `tests/e2e/run.sh en` and `tests/e2e/run.sh zh` | each ends `N passed, 0 failed` |
+
+A behaviour change lands with a case in `tests/e2e/fixtures/<language>/cases.json` that fails
+before the change, and the README or `docs/` section that tells operators or editors.

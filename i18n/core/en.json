@@ -1,0 +1,8 @@
+{
+	"@metadata": {
+		"authors": [
+			"MeiliSearch contributors"
+		]
+	},
+	"meilisearch-desc": "Fast, relevant search for every search box, results page and API through [https://www.meilisearch.com Meilisearch], with tools for editors and operators"
+}

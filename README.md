@@ -1,0 +1,160 @@
+# MeiliSearch
+
+A [Meilisearch](https://www.meilisearch.com) search backend for MediaWiki 1.43 and later. One small server process gives every search box, results page and search API on the wiki fast, typo-tolerant, language-aware search.
+
+The extension knows nothing about any particular wiki. Everything it indexes comes from data every wiki already has (titles, redirects, display titles, headings, categories and page text), and every site-specific choice is a setting. It replaces MediaWiki's built-in database search and needs neither Elasticsearch nor Java.
+
+[中文说明](README.zh-CN.md)
+
+## What readers get
+
+| Surface | Behaviour |
+|---|---|
+| Search box suggestions in every skin, and link dialogs in VisualEditor and WikiEditor | Matches any word of a title, redirect or display title as you type, with typo tolerance. When a redirect matched, the suggestion is the redirect, so skins show "redirected from". Language variants (for example traditional and simplified Chinese) and, on Chinese wikis, pinyin and pinyin initials work in one request |
+| Enter in the search box | Goes straight to the page when the text names exactly one page after ignoring case, character width, spaces, punctuation and script variant. Otherwise goes to a section when the text is its heading, or the code its heading starts with (`7-4` for a heading "7-4 Night crossing"), on exactly one page. Otherwise shows results |
+| Special:Search | One ranked list. Each result says why it matched, "(redirect from X)" or "(section Y)" with a link to that section, and the snippet comes from the matching section. Sorting by last edit or creation date. "Did you mean" from page names when nothing matched |
+| Search syntax | `"exact phrase"`, `-exclude`, `intitle:`, `incategory:` (repeatable), `prefix:`, namespace prefixes such as `Help:`, and `all:` |
+| APIs | `list=search` (every `srwhat` value except `title`), `opensearch`, `list=prefixsearch`, and the REST endpoints `search/title` and `search/page` |
+
+Ranking puts name matches first, then headings, the opening paragraph, categories, body text and auxiliary text such as tables and captions. Among equally good matches, pages in categories you rank higher win (`$wgMeiliSearchCategoryRanks`), and disambiguation pages marked with [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator)'s `__DISAMBIG__` come last.
+
+## What editors get
+
+- Edits are searchable within seconds. Pages are indexed from the render MediaWiki already made when the edit was saved, and template changes reach every page that uses them.
+- `Special:SearchMisses` lists the most frequent searches that found nothing in the last 7, 30 or 90 days, with one click to see the current results and one click to create the page or a redirect. It needs the `meilisearch-misses` right, which autoconfirmed users have by default.
+- MediaWiki's own conventions control what is indexed: redirects are aliases, elements with the class `navigation-not-searchable` are left out, and tables and elements with the class `searchaux` count as auxiliary text.
+
+## What operators get
+
+- No manual index management. `maintenance/run.php MeiliSearch:Sync` from cron every few minutes creates the indexes, builds them, rebuilds them in the background when settings or the extension change, swaps the new index in without a search outage, and repairs drift. Each run stops after 4 minutes or when the host runs low on memory, and the next run continues.
+- `Special:SearchStatus` and `api.php?action=query&meta=meilisearchstatus` show whether search is healthy and why not: server version and latency, build progress, document counts against page counts, the last sync and the last error.
+- When Meilisearch is down or slow, searches are answered by the database search MediaWiki would use without this extension. A circuit breaker stops trying for 30 seconds after a failure, so a broken server does not slow every search down. Every search answered by either backend carries the header `X-Search-Backend: meilisearch` or `X-Search-Backend: database`, and every fallback is logged to the `MeiliSearch` log channel.
+- `maintenance/run.php MeiliSearch:EvaluateSearch --file=queries.tsv` scores suggestions, full text and Enter against a list of queries and the pages they should find, so the effect of a settings change can be measured.
+
+[docs/operations.md](docs/operations.md) covers running it in production. [docs/how-it-works.md](docs/how-it-works.md) explains the indexes, ranking and extension points.
+
+## Requirements
+
+| Component | Supported |
+|---|---|
+| MediaWiki | 1.43 (LTS), 1.45 and 1.46, each tested in CI |
+| PHP | What your MediaWiki version requires (8.1 or later for 1.43) |
+| Meilisearch | 1.56 or later. CI tests 1.56 and the newest release |
+| Composer | To install the one dependency, [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) |
+| APCu | The PHP extension, strongly recommended. The circuit breaker and the cached index state live in it. Without it, while the server hangs every search waits for request timeouts of up to 2 seconds each |
+| A scheduler | cron, a systemd timer or similar, to run the Sync script every few minutes |
+
+The wiki's web servers and maintenance hosts must reach Meilisearch over HTTP. Browsers never talk to Meilisearch.
+
+## Install
+
+1. Run Meilisearch with a master key. With Docker, for example:
+
+   ```sh
+   docker run -d --name meilisearch --restart unless-stopped \
+     -p 127.0.0.1:7700:7700 -v meili_data:/meili_data \
+     -e MEILI_ENV=production -e MEILI_MASTER_KEY="$MEILI_MASTER_KEY" \
+     getmeili/meilisearch:v1.56
+   ```
+
+   Any other way of running Meilisearch works too. See [the Meilisearch documentation](https://www.meilisearch.com/docs).
+
+2. Create a key for the wiki that can do only what the extension needs, so the master key stays out of `LocalSettings.php`:
+
+   ```sh
+   curl -X POST 'http://127.0.0.1:7700/keys' \
+     -H "Authorization: Bearer $MEILI_MASTER_KEY" -H 'Content-Type: application/json' \
+     --data-binary '{
+       "description": "MediaWiki",
+       "actions": ["search", "documents.add", "documents.get", "documents.delete",
+         "indexes.create", "indexes.get", "indexes.delete", "indexes.swap", "indexes.compact",
+         "settings.update", "tasks.get", "stats.get", "version"],
+       "indexes": ["*"],
+       "expiresAt": null
+     }'
+   ```
+
+   The `key` field of the response is the wiki's key. The key must cover all indexes (`["*"]`), because Meilisearch does not let a key limited to some indexes read the server version or see the tasks that swap indexes. The end-to-end tests run with exactly this key.
+
+3. Put the extension in `extensions/MeiliSearch` and install its dependency:
+
+   ```sh
+   cd extensions
+   git clone https://github.com/Laoweek/mediawiki-extensions-MeiliSearch.git MeiliSearch
+   cd MeiliSearch && composer install --no-dev
+   ```
+
+   If your wiki merges extension dependencies through `composer.local.json` (see [Composer on mediawiki.org](https://www.mediawiki.org/wiki/Composer)), run `composer update --no-dev` in the MediaWiki directory instead.
+
+4. Add to `LocalSettings.php`:
+
+   ```php
+   wfLoadExtension( 'MeiliSearch' );
+   $wgSearchType = MediaWiki\Extension\MeiliSearch\MeiliSearchEngine::class;
+   $wgMeiliSearchUrl = 'http://127.0.0.1:7700';
+   $wgMeiliSearchApiKey = 'the key from step 2';
+   ```
+
+   Keep the key out of anything public, as you do with `$wgSecretKey`. If you read it from an environment variable instead, make sure that variable is set for the web server (PHP-FPM clears the environment by default) and for cron, which runs the Sync script.
+
+5. Run the Sync script once by hand to see it work, then add it to the crontab of the user that runs maintenance scripts:
+
+   ```sh
+   php maintenance/run.php MeiliSearch:Sync
+   ```
+
+   ```
+   */5 * * * * php /path/to/mediawiki/maintenance/run.php MeiliSearch:Sync
+   ```
+
+Until the first build finishes, searches use the database search. `Special:SearchStatus` shows the progress. On a large wiki the first build takes several runs.
+
+## Settings
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `$wgMeiliSearchUrl` | `http://meilisearch:7700` | Server address |
+| `$wgMeiliSearchApiKey` | `null` | Key the wiki's servers use for searches and writes. Never sent to browsers. `null` for a server without a master key |
+| `$wgMeiliSearchIndexPrefix` | `$wgDBname`, followed by `_` and `$wgDBprefix` when set | Prefix of this wiki's index names, so several wikis can share one server. Characters other than letters, digits, `_` and `-` become `_` |
+| `$wgMeiliSearchExcludeSelectors` | `[]` | Extra elements to leave out of the index, for example `[ '.navbox' ]`. Tag names, classes, IDs, combinations such as `div.navbox`, and descendants separated by spaces |
+| `$wgMeiliSearchCategoryRanks` | `[]` | Category name (without namespace) to rank, 0 to 9. A page takes its highest rank, 1 when no category matches, and 0 when it is a disambiguation page (Disambiguator's `__DISAMBIG__`) |
+| `$wgMeiliSearchDescriptionProperty` | `null` | Page property shown as the description in suggestions and REST results when no other extension provides one, for example `description` |
+| `$wgMeiliSearchSettings` | `[]` | Meilisearch settings for the pages index, for example `synonyms` or `stopWords`. Each top-level key replaces the computed value of that key. The sections index, which supplies snippets, keeps its computed settings |
+| `$wgMeiliSearchFallback` | `true` | Keep the database search index current and use it while Meilisearch is unavailable |
+| `$wgMeiliSearchRecordMisses` | `true` | Record searches that found nothing, for `Special:SearchMisses` |
+
+Changing a setting that affects the index (`ExcludeSelectors`, `CategoryRanks`, `Settings` or the content language) makes the next Sync run build a new index in the background and swap it in when done. Searches keep using the old index until then.
+
+An example for a wiki with navigation boxes, ranked categories and a synonym:
+
+```php
+$wgMeiliSearchExcludeSelectors = [ '.navbox' ];
+$wgMeiliSearchCategoryRanks = [ 'Featured articles' => 5, 'Stubs' => 0 ];
+$wgMeiliSearchSettings = [ 'synonyms' => [ 'nyc' => [ 'new york' ] ] ];
+```
+
+## Languages
+
+The content language sets the Meilisearch locale, so Chinese, Japanese, Korean and Thai text is segmented correctly and short strings are never guessed as the wrong language. Names are indexed in every variant of the language family (for example all Chinese script variants, also on a `zh-cn` wiki), and names with Chinese characters, kana or Hangul are also indexed character by character, so any part of a name finds the page. Chinese wikis get pinyin and pinyin initials for every name. Other extensions can add name forms, such as romanizations, with the `MeiliSearchNameVariants` hook ([docs/how-it-works.md](docs/how-it-works.md)).
+
+Interface messages are available in English and simplified Chinese.
+
+## Limits
+
+- Keywords other than those listed under Search syntax, such as `insource:`, `hastemplate:` or `morelike:`, are searched as plain words. Regular expression search is not available.
+- Special:Search pages through at most 1,000 results per query.
+- Each wiki searches only its own pages. There is no search across wikis.
+
+## Updating
+
+Pull the latest `main`, run `composer update --no-dev` in the extension directory (or in the MediaWiki directory when you use the merge plugin), and let cron run Sync. When an update changes what is indexed, Sync rebuilds the index in the background and swaps it in. Nothing else is needed. There are no versions or releases: wikis run the latest `main`, and every commit there passed CI.
+
+To remove the extension, delete the `wfLoadExtension` and `$wgSearchType` lines and the cron entry, then delete this wiki's indexes from Meilisearch: `<prefix>_pages`, `<prefix>_sections`, `<prefix>_meta` and `<prefix>_misses`, and `<prefix>_pages_next` and `<prefix>_sections_next` if they exist. Other wikis on the same server may use a prefix that starts the same way, so delete these names exactly. If `$wgMeiliSearchFallback` was off, run `php maintenance/run.php rebuildtextindex` afterwards, because the database search index was not kept up to date.
+
+## Contributing
+
+Bug reports with the search text, what you expected and the output of `MeiliSearch:Sync --status` are the most useful thing you can send. [CONTRIBUTING.md](CONTRIBUTING.md) explains the layout and the checks, and [SECURITY.md](SECURITY.md) how to report a vulnerability.
+
+## License
+
+MIT, see [LICENSE](LICENSE). This extension is not affiliated with Meilisearch or the Wikimedia Foundation.

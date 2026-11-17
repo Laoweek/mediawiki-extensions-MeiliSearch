@@ -1,0 +1,8 @@
+{
+	"@metadata": {
+		"authors": [
+			"MeiliSearch contributors"
+		]
+	},
+	"meilisearch-search-unavailable": "搜索暂时不可用，请一分钟后再试。"
+}

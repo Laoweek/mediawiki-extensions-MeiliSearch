@@ -1,0 +1,8 @@
+{
+	"@metadata": {
+		"authors": [
+			"MeiliSearch contributors"
+		]
+	},
+	"meilisearch-desc": "{{desc|name=MeiliSearch|url=https://github.com/Laoweek/mediawiki-extensions-MeiliSearch}}"
+}

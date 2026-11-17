@@ -1,0 +1,16 @@
+{
+	"name": "laoweek/mediawiki-meilisearch",
+	"description": "Meilisearch search backend for MediaWiki",
+	"type": "mediawiki-extension",
+	"keywords": [
+		"mediawiki",
+		"meilisearch",
+		"search"
+	],
+	"homepage": "https://github.com/Laoweek/mediawiki-extensions-MeiliSearch",
+	"license": "MIT",
+	"require": {
+		"php": ">=8.1",
+		"overtrue/pinyin": "^6.0"
+	}
+}

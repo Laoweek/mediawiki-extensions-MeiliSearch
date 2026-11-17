@@ -1,0 +1,8 @@
+{
+	"@metadata": {
+		"authors": [
+			"MeiliSearch contributors"
+		]
+	},
+	"meilisearch-desc": "通过 [https://www.meilisearch.com Meilisearch] 为所有搜索框、搜索结果页和 API 提供快速、准确的搜索，并为编辑和运维提供工具"
+}

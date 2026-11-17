@@ -1,0 +1,9 @@
+'''Quartz Mill''' is a restored water mill on the river above [[Lumen Harbor]].
+
+== Machinery ==
+The wheel is eight metres across and turns about six times a minute.
+
+== Restoration ==
+The restoration replaced the loom with a newspindle frame and Gearloom tools.
+
+[[Category:Buildings in Lumen Harbor]]

@@ -1,0 +1,150 @@
+{
+	"name": "MeiliSearch",
+	"author": [
+		"MeiliSearch contributors"
+	],
+	"url": "https://github.com/Laoweek/mediawiki-extensions-MeiliSearch",
+	"descriptionmsg": "meilisearch-desc",
+	"license-name": "MIT",
+	"type": "other",
+	"requires": {
+		"MediaWiki": ">= 1.43.0"
+	},
+	"AutoloadNamespaces": {
+		"MediaWiki\\Extension\\MeiliSearch\\": "includes/",
+		"MediaWiki\\Extension\\MeiliSearch\\Maintenance\\": "maintenance/"
+	},
+	"load_composer_autoloader": true,
+	"MessagesDirs": {
+		"MeiliSearch": [
+			"i18n/core",
+			"i18n/search",
+			"i18n/special"
+		]
+	},
+	"ExtensionMessagesFiles": {
+		"MeiliSearchAlias": "MeiliSearch.alias.php"
+	},
+	"config": {
+		"MeiliSearchUrl": {
+			"value": "http://meilisearch:7700",
+			"description": "Base URL of the Meilisearch server."
+		},
+		"MeiliSearchApiKey": {
+			"value": null,
+			"description": "Meilisearch API key used by the server for searches and writes, or null when the server runs without a master key."
+		},
+		"MeiliSearchIndexPrefix": {
+			"value": null,
+			"description": "Prefix of this wiki's index names. Null means the database name, so several wikis can share one Meilisearch server."
+		},
+		"MeiliSearchExcludeSelectors": {
+			"value": [],
+			"description": "CSS selectors removed from page HTML before indexing, in addition to MediaWiki's own (.navigation-not-searchable, references, headings)."
+		},
+		"MeiliSearchCategoryRanks": {
+			"value": {},
+			"merge_strategy": "array_plus",
+			"description": "Map of category name (without namespace) to a rank from 0 to 9. A page takes the highest rank of its categories, 1 when none match, and 0 when it is a disambiguation page. Higher ranks win ties between equally good matches."
+		},
+		"MeiliSearchDescriptionProperty": {
+			"value": null,
+			"description": "Page property whose value is shown as the page description in search suggestions and REST results, for example 'description' (WikiSEO). Null leaves descriptions to other extensions."
+		},
+		"MeiliSearchSettings": {
+			"value": {},
+			"merge_strategy": "array_plus",
+			"description": "Meilisearch settings merged over the computed settings of the pages index, for example synonyms, stopWords or proximityPrecision. Changing it rebuilds the index."
+		},
+		"MeiliSearchFallback": {
+			"value": true,
+			"description": "Keep the database search index up to date and answer from it while Meilisearch is unavailable."
+		},
+		"MeiliSearchRecordMisses": {
+			"value": true,
+			"description": "Record searches that found nothing, for Special:SearchMisses."
+		}
+	},
+	"ServiceWiringFiles": [
+		"includes/ServiceWiring.php"
+	],
+	"JobClasses": {
+		"meiliSearchUpdate": "MediaWiki\\Extension\\MeiliSearch\\Job\\UpdateJob"
+	},
+	"HookHandlers": {
+		"index": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Hooks\\IndexHooks",
+			"services": [
+				"MeiliSearch.Indexer",
+				"RedirectLookup",
+				"RevisionLookup"
+			]
+		},
+		"search": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Hooks\\SearchHooks",
+			"services": [
+				"MeiliSearch.Client",
+				"MeiliSearch.IndexNames",
+				"MeiliSearch.IndexState",
+				"MeiliSearch.LanguageProfile",
+				"MeiliSearch.Breaker",
+				"MainConfig",
+				"PageProps"
+			]
+		},
+		"misses": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Hooks\\MissHooks",
+			"services": [
+				"MeiliSearch.MissRecorder"
+			]
+		}
+	},
+	"Hooks": {
+		"LinksUpdateComplete": "index",
+		"PageDeleteComplete": "index",
+		"PageMoveComplete": "index",
+		"PageSaveComplete": "index",
+		"UploadComplete": "index",
+		"SearchGetNearMatch": "search",
+		"SearchResultProvideDescription": "search",
+		"SpecialSearchNogomatch": "misses",
+		"SpecialSearchResults": "misses"
+	},
+	"SpecialPages": {
+		"SearchMisses": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Special\\SpecialSearchMisses",
+			"services": [
+				"MeiliSearch.MissRecorder",
+				"LinkBatchFactory"
+			]
+		},
+		"SearchStatus": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Special\\SpecialSearchStatus",
+			"services": [
+				"MeiliSearch.StatusReport"
+			]
+		}
+	},
+	"APIMetaModules": {
+		"meilisearchstatus": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Api\\ApiQuerySearchStatus",
+			"services": [
+				"MeiliSearch.StatusReport"
+			]
+		}
+	},
+	"AvailableRights": [
+		"meilisearch-misses",
+		"meilisearch-dismiss-misses"
+	],
+	"GroupPermissions": {
+		"autoconfirmed": {
+			"meilisearch-misses": true
+		},
+		"sysop": {
+			"meilisearch-misses": true,
+			"meilisearch-dismiss-misses": true
+		}
+	},
+	"manifest_version": 2
+}

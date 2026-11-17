@@ -1,0 +1,899 @@
+#!/usr/bin/env bash
+# End-to-end test of the MeiliSearch extension, run by .github/workflows/ci.yml.
+#
+# Starts a throwaway Meilisearch and an official MediaWiki image with SQLite, installs a wiki in
+# the fixture language, imports fixtures/<language>/pages.xml, builds the index with
+# MeiliSearch:Sync and checks every search surface over HTTP. The queries and the titles they
+# must find are in fixtures/<language>/cases.json, so this script holds no wiki content.
+#
+# Usage: run.sh <fixture language, for example en>
+#
+# Needs docker, curl and jq. The images come from these variables:
+#   MEDIAWIKI_TEST_IMAGE    official MediaWiki image, default mediawiki:1.43
+#   MEILISEARCH_TEST_IMAGE  Meilisearch image, default getmeili/meilisearch:v1.56
+#   COMPOSER_TEST_IMAGE     Composer image that installs the extension's dependencies, default composer:2
+# It binds 127.0.0.1:8080 and 127.0.0.1:7700 and removes its containers when it ends.
+#
+# Prints one PASS or FAIL line per check and a summary. When a check fails it prints the
+# MediaWiki and Meilisearch logs and exits 1.
+
+set -euo pipefail
+
+E2E_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+if [[ $# -ne 1 || ! -f "$E2E_DIR/fixtures/${1:-}/cases.json" ]]; then
+  echo "usage: $0 <fixture language, one of: $(ls "$E2E_DIR/fixtures")>" >&2
+  exit 2
+fi
+MEDIAWIKI_TEST_IMAGE=${MEDIAWIKI_TEST_IMAGE:-mediawiki:1.43}
+MEILI_IMAGE=${MEILISEARCH_TEST_IMAGE:-getmeili/meilisearch:v1.56}
+COMPOSER_IMAGE=${COMPOSER_TEST_IMAGE:-composer:2}
+
+FIXTURE_LANG=$1
+EXT_DIR=$(cd "$E2E_DIR/../.." && pwd)
+CASES=$E2E_DIR/fixtures/$FIXTURE_LANG/cases.json
+
+NETWORK=e2e-search
+MW=e2e-mw
+MEILI=e2e-meili
+# Master key of the test container. The wiki gets the narrower key that create_wiki_key makes.
+MEILI_KEY=e2e-throwaway-master-key-not-a-secret
+WIKI_KEY=
+ADMIN_USER=Admin
+ADMIN_PASSWORD=e2e-admin-password-not-a-secret
+BASE=http://127.0.0.1:8080
+MEILI_URL=http://127.0.0.1:7700
+MW_EXT=/var/www/html/extensions/MeiliSearch
+MW_FIXTURES=$MW_EXT/tests/e2e/fixtures/$FIXTURE_LANG
+SRPROP='snippet|titlesnippet|redirecttitle|redirectsnippet|sectiontitle|sectionsnippet|timestamp|size|wordcount'
+
+WORK=$(mktemp -d)
+BODY=$WORK/body
+HEADERS=$WORK/headers
+COOKIES=$WORK/cookies
+COOKIE_ARGS=()
+STATUS=000
+PROBLEMS=()
+PASSED=0
+FAILED=()
+
+# --- Reporting -------------------------------------------------------------------------------
+
+pass() {
+  PASSED=$((PASSED + 1))
+  printf 'PASS %s\n' "$1"
+}
+
+fail() {
+  FAILED+=("$1")
+  printf 'FAIL %s: %s\n' "$1" "$2"
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    local message="$1: $2"
+    message=${message//'%'/'%25'}
+    message=${message//$'\r'/'%0D'}
+    message=${message//$'\n'/'%0A'}
+    printf '::error title=search e2e (%s)::%s\n' "$FIXTURE_LANG" "$message"
+  fi
+}
+
+problem() {
+  PROBLEMS+=("$1")
+}
+
+# finish <label>: PASS when the check collected no problems, FAIL with all of them otherwise.
+finish() {
+  if ((${#PROBLEMS[@]} == 0)); then
+    pass "$1"
+  else
+    local IFS=';'
+    fail "$1" "${PROBLEMS[*]}"
+  fi
+  PROBLEMS=()
+}
+
+group() {
+  echo "::group::$1"
+}
+
+endgroup() {
+  echo "::endgroup::"
+}
+
+# --- HTTP ------------------------------------------------------------------------------------
+
+# request <GET|POST> <path> [name=value ...]: calls the wiki with URL-encoded parameters, sets
+# STATUS and writes the response body to $BODY and its headers to $HEADERS.
+request() {
+  local method=$1 path=$2
+  shift 2
+  local args=() pair
+  if [[ $method == GET ]]; then
+    args+=(-G)
+  fi
+  for pair in "$@"; do
+    args+=(--data-urlencode "$pair")
+  done
+  STATUS=$(curl -sS --noproxy 127.0.0.1 --max-time 60 "${COOKIE_ARGS[@]}" -D "$HEADERS" -o "$BODY" \
+    -w '%{http_code}' "${args[@]}" "$BASE$path") || STATUS=000
+}
+
+get() {
+  request GET "$@"
+}
+
+api() {
+  request GET /api.php format=json formatversion=2 "$@"
+}
+
+api_post() {
+  request POST /api.php format=json formatversion=2 "$@"
+}
+
+# special_title <canonical name>: the page's title in the content language. A wiki in another
+# language answers Special:<name> with a redirect to that title, which the checks must not see.
+special_title() {
+  api action=query meta=siteinfo siprop='namespaces|specialpagealiases'
+  jq -r --arg name "$1" \
+    '.query.namespaces["-1"].name + ":" + (.query.specialpagealiases[] | select(.realname == $name) | .aliases[0])' \
+    "$BODY"
+}
+
+backend() {
+  { grep -i '^x-search-backend:' "$HEADERS" || true; } | tail -n 1 | cut -d: -f2- | tr -d ' \r' |
+    tr '[:upper:]' '[:lower:]'
+}
+
+# json [jq options...] <filter>: true when the filter over $BODY yields true.
+json() {
+  jq -e "$@" "$BODY" >/dev/null 2>&1
+}
+
+search_titles() {
+  jq -r '[.query.search[]?.title] | join(" | ")' "$BODY" 2>/dev/null || true
+}
+
+expect_http() {
+  if [[ $STATUS != "$1" ]]; then
+    problem "HTTP $STATUS, expected $1"
+  fi
+}
+
+expect_backend() {
+  local actual
+  actual=$(backend)
+  if [[ $actual != "$1" ]]; then
+    problem "X-Search-Backend '$actual', expected '$1'"
+  fi
+}
+
+# page_info <title>: prints the wiki's page record (title, pageid, fullurl) as JSON.
+page_info() {
+  curl -sS --noproxy 127.0.0.1 --max-time 30 -G --data-urlencode action=query \
+    --data-urlencode prop=info --data-urlencode inprop=url --data-urlencode "titles=$1" \
+    --data-urlencode format=json --data-urlencode formatversion=2 "$BASE/api.php" |
+    jq -c '.query.pages[0]'
+}
+
+# canonical <title>: the title as the wiki displays it, for example with a localized namespace.
+canonical() {
+  page_info "$1" | jq -r .title
+}
+
+# field <json> <key>: a string field of a test item from cases.json, empty when absent or null.
+field() {
+  jq -r --arg key "$2" '.[$key] // empty' <<<"$1"
+}
+
+# poll <seconds> <command...>: runs the command every second until it succeeds.
+poll() {
+  local deadline=$((SECONDS + $1))
+  shift
+  until "$@"; do
+    if ((SECONDS >= deadline)); then
+      return 1
+    fi
+    sleep 1
+  done
+}
+
+# --- Meilisearch and the wiki container ------------------------------------------------------
+
+# meili <method> <path> [curl options...]: calls Meilisearch with the master key, prints the body.
+meili() {
+  local method=$1 path=$2
+  shift 2
+  curl -sS --noproxy 127.0.0.1 --max-time 10 -X "$method" -H "Authorization: Bearer $MEILI_KEY" \
+    -H 'Content-Type: application/json' "$@" "$MEILI_URL$path"
+}
+
+meili_http_status() {
+  curl -s --noproxy 127.0.0.1 --max-time 10 -o /dev/null -w '%{http_code}' \
+    -H "Authorization: Bearer $MEILI_KEY" "$MEILI_URL$1" || true
+}
+
+mw() {
+  docker exec -u www-data -w /var/www/html "$MW" "$@"
+}
+
+mw_stdin() {
+  docker exec -i -u www-data -w /var/www/html "$MW" "$@"
+}
+
+maintenance() {
+  mw php maintenance/run.php "$@"
+}
+
+dump_logs() {
+  group "MediaWiki container log"
+  docker logs --tail 300 "$MW" 2>&1 || true
+  endgroup
+  group "MediaWiki debug logs"
+  docker exec "$MW" sh -c 'for f in /var/www/data/log/*.log; do echo "== $f"; tail -n 300 "$f"; done' || true
+  endgroup
+  group "MeiliSearch:Sync --status"
+  maintenance MeiliSearch:Sync --status || true
+  endgroup
+  group "Meilisearch log"
+  docker logs --tail 300 "$MEILI" 2>&1 || true
+  endgroup
+  group "Meilisearch indexes and failed tasks"
+  meili GET '/indexes?limit=100' | jq . || true
+  meili GET '/tasks?statuses=failed&limit=20' | jq . || true
+  endgroup
+}
+
+on_exit() {
+  local status=$?
+  if ((status != 0 || ${#FAILED[@]} > 0)); then
+    dump_logs
+  fi
+  docker rm -f "$MW" "$MEILI" >/dev/null 2>&1 || true
+  docker network rm "$NETWORK" >/dev/null 2>&1 || true
+  rm -rf "$WORK"
+}
+trap on_exit EXIT
+
+die() {
+  fail "$1" "$2"
+  exit 1
+}
+
+# --- Setup -----------------------------------------------------------------------------------
+
+install_composer_dependencies() {
+  local php_version
+  php_version=$(docker run --rm --entrypoint php "$MEDIAWIKI_TEST_IMAGE" -r 'echo PHP_VERSION;')
+  echo "MediaWiki image runs PHP $php_version"
+  # Resolve the dependencies for the PHP of the MediaWiki image, not the composer image's.
+  docker run --rm --user "$(id -u):$(id -g)" -e COMPOSER_HOME=/tmp/composer \
+    -e COMPOSER_ROOT_VERSION=dev-main -v "$EXT_DIR:/app" -w /app --entrypoint sh "$COMPOSER_IMAGE" -c \
+    "composer config --global platform.php $php_version && composer update --no-dev --no-interaction --no-progress"
+}
+
+start_containers() {
+  docker network create "$NETWORK" >/dev/null
+  docker run -d --name "$MEILI" --network "$NETWORK" -p 127.0.0.1:7700:7700 \
+    -e MEILI_MASTER_KEY="$MEILI_KEY" -e MEILI_NO_ANALYTICS=true "$MEILI_IMAGE" >/dev/null
+  docker run -d --name "$MW" --network "$NETWORK" -p 127.0.0.1:8080:80 \
+    -v "$EXT_DIR:$MW_EXT:ro" "$MEDIAWIKI_TEST_IMAGE" >/dev/null
+}
+
+wait_for() {
+  local seconds=$1 what=$2
+  shift 2
+  if ! poll "$seconds" "$@" >/dev/null 2>&1; then
+    die setup "$what did not come up within $seconds s"
+  fi
+}
+
+# The key README.md tells operators to create, so the test proves its list of actions suffices.
+create_wiki_key() {
+  local actions='["search", "documents.add", "documents.get", "documents.delete", "indexes.create",
+    "indexes.get", "indexes.delete", "indexes.swap", "indexes.compact", "settings.update",
+    "tasks.get", "stats.get", "version"]'
+  WIKI_KEY=$(meili POST /keys --data-binary \
+    "{\"description\": \"MediaWiki\", \"actions\": $actions, \"indexes\": [\"*\"], \"expiresAt\": null}" |
+    jq -r '.key // empty')
+  if [[ -z $WIKI_KEY ]]; then
+    die setup "could not create the wiki's Meilisearch key"
+  fi
+}
+
+install_wiki() {
+  local lang
+  lang=$(jq -r .install_lang "$CASES")
+  docker exec "$MW" sh -c 'mkdir -p /var/www/data/log && chown -R www-data:www-data /var/www/data'
+  maintenance install --dbtype=sqlite --dbpath=/var/www/data --dbname=wiki \
+    --server="$BASE" --scriptpath= --lang="$lang" --pass="$ADMIN_PASSWORD" \
+    --confpath=/var/www/data "E2E Search Wiki" "$ADMIN_USER"
+  {
+    docker exec "$MW" cat /var/www/data/LocalSettings.php
+    echo "require_once __DIR__ . '/extensions/MeiliSearch/tests/e2e/LocalSettings.e2e.php';"
+    echo "\$wgMeiliSearchApiKey = '$WIKI_KEY';"
+  } | docker exec -i "$MW" sh -c 'cat > /var/www/html/LocalSettings.php'
+}
+
+import_fixtures() {
+  maintenance importDump "$MW_FIXTURES/pages.xml"
+  maintenance refreshLinks
+  maintenance initSiteStats --update
+  # Fills the database search index, which answers while Meilisearch is down.
+  maintenance rebuildtextindex
+  maintenance runJobs
+}
+
+meta_index() {
+  meili GET '/indexes?limit=1000' |
+    jq -r '[.results[].uid | select(endswith("_meta"))] | if length == 1 then .[0] else empty end'
+}
+
+index_ready() {
+  local meta
+  meta=$(meta_index) || return 1
+  [[ -n $meta ]] || return 1
+  meili GET "/indexes/$meta/documents/state" | jq -e '
+    ([.. | objects | select(has("ready")) | .ready] | any)
+    and ([.. | objects | select(has("building")) | .building] | all(. == null))' >/dev/null
+}
+
+build_index() {
+  local run
+  for run in 1 2 3 4 5 6; do
+    echo "MeiliSearch:Sync run $run"
+    if ! maintenance MeiliSearch:Sync --max-seconds=60; then
+      fail "sync" "MeiliSearch:Sync run $run exited with an error"
+    fi
+    if index_ready; then
+      pass "sync: the index is built and ready after $run run(s) of MeiliSearch:Sync"
+      return
+    fi
+  done
+  die sync "the meta index state is not ready after $run runs of MeiliSearch:Sync"
+}
+
+# --- Checks ----------------------------------------------------------------------------------
+
+count_wiki_pages() {
+  local total=0 namespace count
+  api action=query meta=siteinfo siprop=namespaces
+  for namespace in $(jq -r '.query.namespaces[] | select(.id >= 0) | .id' "$BODY"); do
+    api action=query list=allpages "apnamespace=$namespace" apfilterredir=nonredirects aplimit=max
+    count=$(jq '.query.allpages | length' "$BODY")
+    total=$((total + count))
+  done
+  echo "$total"
+}
+
+check_status() {
+  api action=query meta=meilisearchstatus
+  expect_http 200
+  if ! json '.error == null and .query.meilisearchstatus != null'; then
+    problem "no meilisearchstatus in the response: $(head -c 400 "$BODY")"
+  elif ! json '[.query.meilisearchstatus | .. | objects | select(has("ready")) | .ready] | any'; then
+    problem "no 'ready: true' in $(jq -c .query.meilisearchstatus "$BODY" | head -c 400)"
+  fi
+  finish "status: api.php meta=meilisearchstatus answers and reports the index ready"
+
+  get /index.php "title=$SPECIAL_SEARCH_STATUS"
+  expect_http 200
+  finish "status: Special:SearchStatus renders"
+}
+
+check_indexes() {
+  local wiki_pages index_pages index_sections leftovers suffix
+  wiki_pages=$(count_wiki_pages)
+  index_pages=$(meili GET "/indexes/$PAGES_INDEX/stats" | jq -r '.numberOfDocuments // "none"')
+  index_sections=$(meili GET "/indexes/$SECTIONS_INDEX/stats" | jq -r '.numberOfDocuments // "none"')
+  leftovers=$(meili GET '/indexes?limit=1000' | jq -r '[.results[].uid | select(endswith("_next"))] | join(" ")')
+  if [[ $index_pages != "$wiki_pages" ]]; then
+    problem "$PAGES_INDEX has $index_pages documents, the wiki has $wiki_pages pages that are not redirects"
+  fi
+  if ! [[ $index_sections =~ ^[0-9]+$ && $index_pages =~ ^[0-9]+$ ]] || ((index_sections < index_pages)); then
+    problem "$SECTIONS_INDEX has $index_sections documents, fewer than one lead section per page"
+  fi
+  if [[ -n $leftovers ]]; then
+    problem "build indexes left after the swap: $leftovers"
+  fi
+  for suffix in pages sections meta misses; do
+    if [[ $(meili_http_status "/indexes/${PREFIX}_$suffix") != 200 ]]; then
+      problem "index ${PREFIX}_$suffix is missing"
+    fi
+  done
+  finish "indexes: ${PREFIX}_{pages,sections,meta,misses} exist and $PAGES_INDEX holds one document per page ($wiki_pages)"
+
+  local locale
+  locale=$(jq -r .locale "$CASES")
+  meili GET "/indexes/$PAGES_INDEX/settings" >"$BODY"
+  if ! jq -e --arg locale "$locale" '[.localizedAttributes[]?.locales[]] | index($locale) != null' "$BODY" >/dev/null; then
+    problem "localizedAttributes $(jq -c .localizedAttributes "$BODY") lack locale $locale"
+  fi
+  if ! json '.rankingRules | index("rank:desc") != null'; then
+    problem "rankingRules $(jq -c .rankingRules "$BODY") lack rank:desc"
+  fi
+  if ! json '.synonyms.athenaeum == ["library"]'; then
+    problem "synonyms $(jq -c .synonyms "$BODY") lack the MeiliSearchSettings value"
+  fi
+  finish "indexes: $PAGES_INDEX settings use locale $locale, rank:desc and \$wgMeiliSearchSettings"
+}
+
+check_completion() {
+  local item=$1 id about query first absent
+  id=$(field "$item" id)
+  about=$(field "$item" about)
+  query=$(field "$item" query)
+  first=$(canonical "$(field "$item" first)")
+
+  api action=opensearch "search=$query" limit=10
+  expect_http 200
+  expect_backend meilisearch
+  if ! jq -e --arg title "$first" '.[1][0] == $title' "$BODY" >/dev/null; then
+    problem "suggestions $(jq -c '.[1]' "$BODY")"
+  fi
+  while IFS= read -r absent; do
+    absent=$(canonical "$absent")
+    if ! jq -e --arg title "$absent" '.[1] | index($title) == null' "$BODY" >/dev/null; then
+      problem "'$absent' is suggested as well"
+    fi
+  done < <(jq -r '.absent[]?' <<<"$item")
+  finish "$id opensearch '$query' ($about): first suggestion is '$first'"
+
+  get /rest.php/v1/search/title "q=$query" limit=10
+  expect_http 200
+  expect_backend meilisearch
+  if ! jq -e --arg title "$first" '.pages[0].title == $title' "$BODY" >/dev/null; then
+    problem "pages $(jq -c '[.pages[]?.title]' "$BODY")"
+  fi
+  finish "$id REST search/title '$query' ($about): first page is '$first'"
+}
+
+check_completion_redirect() {
+  local item id about query title matched
+  item=$(jq -c .completion_redirect "$CASES")
+  id=$(field "$item" id)
+  about=$(field "$item" about)
+  query=$(field "$item" query)
+  title=$(canonical "$(field "$item" title)")
+  matched=$(canonical "$(field "$item" matched_title)")
+
+  get /rest.php/v1/search/title "q=$query" limit=10
+  expect_http 200
+  expect_backend meilisearch
+  if ! jq -e --arg title "$title" --arg matched "$matched" \
+    '.pages[0].title == $title and .pages[0].matched_title == $matched' "$BODY" >/dev/null; then
+    problem "first page $(jq -c '.pages[0] | {title, matched_title}' "$BODY")"
+  fi
+  finish "$id REST search/title '$query' ($about): '$title' with matched_title '$matched'"
+
+  api action=opensearch "search=$query" limit=10 redirects=resolve
+  expect_http 200
+  expect_backend meilisearch
+  if ! jq -e --arg title "$title" '.[1][0] == $title' "$BODY" >/dev/null; then
+    problem "suggestions $(jq -c '.[1]' "$BODY")"
+  fi
+  finish "$id opensearch '$query' redirects=resolve ($about): first suggestion is '$title'"
+}
+
+check_fulltext() {
+  local item=$1 srwhat=$2 id about query first section highlight redirect title label
+  id=$(field "$item" id)
+  about=$(field "$item" about)
+  query=$(field "$item" query)
+  section=$(field "$item" section)
+  highlight=$(field "$item" highlight)
+  redirect=$(field "$item" redirect)
+  local params=(action=query list=search "srsearch=$query" srlimit=20 "srprop=$SRPROP")
+  label="$id list=search"
+  if [[ -n $srwhat ]]; then
+    params+=("srwhat=$srwhat")
+    label+=" srwhat=$srwhat"
+  fi
+
+  api "${params[@]}"
+  expect_http 200
+  expect_backend meilisearch
+  if ! json '.error == null'; then
+    problem "API error $(jq -c .error "$BODY")"
+  fi
+  if ! json '[.query.search[].title] | length == (unique | length)'; then
+    problem "duplicate titles: $(search_titles)"
+  fi
+  if [[ -n $(field "$item" first) ]]; then
+    first=$(canonical "$(field "$item" first)")
+    if ! jq -e --arg title "$first" '.query.search[0].title == $title' "$BODY" >/dev/null; then
+      problem "first result is not '$first': $(search_titles)"
+    elif ! json '.query.search[0] | .size > 0 and .wordcount > 0 and .timestamp != null'; then
+      problem "first result lacks size, word count or timestamp: $(jq -c '.query.search[0]' "$BODY")"
+    fi
+  fi
+  if [[ -n $section ]] && ! jq -e --arg section "$section" \
+    '(.query.search[0].sectiontitle // "" | gsub("_"; " ")) == ($section | gsub("_"; " "))' "$BODY" >/dev/null; then
+    problem "section '$(jq -r '.query.search[0].sectiontitle // "none"' "$BODY")', expected '$section'"
+  fi
+  if [[ -n $highlight ]] && ! jq -e --arg term "$highlight" '.query.search[0].snippet // "" |
+    contains("class=\"searchmatch\"") and (gsub("<[^>]*>"; "") | ascii_downcase | contains($term | ascii_downcase))' "$BODY" >/dev/null; then
+    problem "snippet does not highlight '$highlight': $(jq -r '.query.search[0].snippet // "none"' "$BODY")"
+  fi
+  if [[ -n $redirect ]] && ! jq -e --arg redirect "$(canonical "$redirect")" \
+    '.query.search[0].redirecttitle == $redirect' "$BODY" >/dev/null; then
+    problem "redirecttitle '$(jq -r '.query.search[0].redirecttitle // "none"' "$BODY")', expected '$redirect'"
+  fi
+  while IFS= read -r title; do
+    if ! jq -e --arg title "$(canonical "$title")" '[.query.search[].title] | index($title) != null' "$BODY" >/dev/null; then
+      problem "'$title' missing: $(search_titles)"
+    fi
+  done < <(jq -r '.contains[]?' <<<"$item")
+  while IFS= read -r title; do
+    if ! jq -e --arg title "$(canonical "$title")" '[.query.search[].title] | index($title) == null' "$BODY" >/dev/null; then
+      problem "'$title' found: $(search_titles)"
+    fi
+  done < <(jq -r '.absent[]?' <<<"$item")
+  finish "$label '$query' ($about)"
+}
+
+check_prefix() {
+  local item id query plain prefix
+  item=$(jq -c .prefix "$CASES")
+  id=$(field "$item" id)
+  query=$(field "$item" query)
+  plain=$(field "$item" plain_query)
+  prefix=$(field "$item" prefix)
+
+  api action=query list=search "srsearch=$plain" srlimit=50 srprop=
+  if ! jq -e --arg prefix "$prefix" 'any(.query.search[]; .title | startswith($prefix) | not)' "$BODY" >/dev/null; then
+    problem "'$plain' alone should also find pages outside '$prefix': $(search_titles)"
+  fi
+  api action=query list=search "srsearch=$query" srlimit=50 srprop=
+  expect_http 200
+  expect_backend meilisearch
+  if ! jq -e --arg prefix "$prefix" \
+    '(.query.search | length) > 0 and all(.query.search[]; .title | startswith($prefix))' "$BODY" >/dev/null; then
+    problem "results $(search_titles)"
+  fi
+  finish "$id list=search '$query': only titles starting with '$prefix'"
+}
+
+check_sorts() {
+  local query sort order
+  query=$(jq -r .sort_query "$CASES")
+  for sort in last_edit_desc last_edit_asc; do
+    order='sort'
+    if [[ $sort == *_desc ]]; then
+      order='sort | reverse'
+    fi
+    api action=query list=search "srsearch=$query" srlimit=50 srprop=timestamp "srsort=$sort"
+    expect_http 200
+    expect_backend meilisearch
+    if ! json "[.query.search[].timestamp] as \$t | (\$t | length) >= 3 and \$t == (\$t | $order)"; then
+      problem "timestamps $(jq -c '[.query.search[]? | [.title, .timestamp]]' "$BODY" | head -c 600) $(jq -c .error "$BODY")"
+    fi
+    finish "list=search '$query' srsort=$sort: at least 3 results, strictly in edit time order"
+  done
+}
+
+check_rest_page() {
+  local item id query first
+  item=$(jq -c .rest_page "$CASES")
+  id=$(field "$item" id)
+  query=$(field "$item" query)
+  first=$(canonical "$(field "$item" first)")
+  get /rest.php/v1/search/page "q=$query" limit=10
+  expect_http 200
+  expect_backend meilisearch
+  if ! jq -e --arg title "$first" '.pages[0].title == $title and (.pages[0].excerpt // "" | contains("searchmatch"))' "$BODY" >/dev/null; then
+    problem "first page $(jq -c '.pages[0]' "$BODY" | head -c 400)"
+  fi
+  finish "$id REST search/page '$query': first page is '$first' with a highlighted excerpt"
+}
+
+check_special_search() {
+  local item id query page anchor redirect links
+  item=$(jq -c .special_search.section "$CASES")
+  id=$(field "$item" id)
+  query=$(field "$item" query)
+  page=$(canonical "$(field "$item" page)")
+  anchor=$(field "$item" anchor)
+  get /index.php "title=$SPECIAL_SEARCH" "search=$query" fulltext=1 uselang=qqx
+  expect_http 200
+  expect_backend meilisearch
+  links=$(grep -oE "<span class='searchalttitle'>\(search-section: <a [^>]*>" "$BODY" || true)
+  if ! grep -F "#$anchor\"" <<<"$links" | grep -F "title=\"$page\"" >/dev/null; then
+    problem "no section link to '$page#$anchor', section links: ${links:-none}"
+  fi
+  finish "$id Special:Search '$query': links the section '$page#$anchor'"
+
+  item=$(jq -c .special_search.redirect "$CASES")
+  id=$(field "$item" id)
+  query=$(field "$item" query)
+  redirect=$(canonical "$(field "$item" redirect)")
+  get /index.php "title=$SPECIAL_SEARCH" "search=$query" fulltext=1 uselang=qqx
+  expect_http 200
+  expect_backend meilisearch
+  links=$(grep -oE "<span class='searchalttitle'>\(search-redirect: <a [^>]*>" "$BODY" || true)
+  if ! grep -F "title=\"$redirect\"" <<<"$links" >/dev/null; then
+    problem "no 'redirect from' label for '$redirect', labels: ${links:-none}"
+  fi
+  finish "$id Special:Search '$query': shows 'redirect from $redirect'"
+}
+
+check_go() {
+  local item=$1 id about query target result code location expected
+  id=$(field "$item" id)
+  about=$(field "$item" about)
+  query=$(field "$item" query)
+  target=$(field "$item" target)
+  result=$(curl -sS --noproxy 127.0.0.1 --max-time 60 -G -o /dev/null -w '%{http_code} %{redirect_url}' \
+    --data-urlencode "title=$SPECIAL_SEARCH" --data-urlencode "search=$query" --data-urlencode go=Go \
+    "$BASE/index.php") || result=000
+  code=${result%% *}
+  location=${result#"$code"}
+  location=${location# }
+  if [[ -z $target ]]; then
+    if [[ $code != 200 ]]; then
+      problem "HTTP $code to '$location', expected the results page"
+    fi
+    finish "$id Enter '$query' ($about): shows results instead of jumping"
+    return
+  fi
+  # A target with a #section goes to that section: the page URL plus the heading's anchor.
+  local page=${target%%#*} anchor='' fragment=''
+  if [[ $target == *'#'* ]]; then
+    anchor=${target#*#}
+    anchor=${anchor// /_}
+  fi
+  if [[ $location == *'#'* ]]; then
+    fragment=${location#*#}
+    fragment=$(printf '%b' "${fragment//%/\\x}")
+    location=${location%%#*}
+  fi
+  expected=$(page_info "$page" | jq -r .fullurl)
+  if [[ $code != 302 || $location != "$expected" || $fragment != "$anchor" ]]; then
+    problem "HTTP $code to '$location#$fragment', expected 302 to '$expected#$anchor'"
+  fi
+  finish "$id Enter '$query' ($about): 302 to '$target'"
+}
+
+check_evaluate() {
+  local thresholds=() threshold
+  while IFS= read -r threshold; do
+    thresholds+=("--min-top1=$threshold")
+  done < <(jq -r '.evaluate[]' "$CASES")
+  if maintenance MeiliSearch:EvaluateSearch "--file=$MW_FIXTURES/golden.tsv" "${thresholds[@]}"; then
+    pass "EvaluateSearch golden.tsv meets ${thresholds[*]}"
+  else
+    fail "EvaluateSearch" "golden.tsv is below ${thresholds[*]} or the script failed, see its output above"
+  fi
+}
+
+# search_has <query> <title>: true when Meilisearch answers and the title is in the results.
+search_has() {
+  api action=query list=search "srsearch=$1" srlimit=20 "srprop=$SRPROP"
+  [[ $(backend) == meilisearch ]] && jq -e --arg title "$2" '[.query.search[].title] | index($title) != null' "$BODY" >/dev/null
+}
+
+search_lacks() {
+  api action=query list=search "srsearch=$1" srlimit=20 "srprop=$SRPROP"
+  [[ $(backend) == meilisearch ]] && jq -e --arg title "$2" '[.query.search[].title] | index($title) == null' "$BODY" >/dev/null
+}
+
+check_live_edit() {
+  local item title new_word old_word section started
+  item=$(jq -c .edit "$CASES")
+  title=$(canonical "$(field "$item" title)")
+  new_word=$(field "$item" new_word)
+  old_word=$(field "$item" old_word)
+  section=$(field "$item" section)
+  started=$SECONDS
+  if ! mw_stdin php maintenance/run.php edit --user="$ADMIN_USER" --summary=e2e "$title" \
+    <"$E2E_DIR/fixtures/$FIXTURE_LANG/$(field "$item" file)"; then
+    fail "edit" "maintenance/edit.php failed for '$title'"
+    return
+  fi
+  if poll 20 search_has "$new_word" "$title"; then
+    if ! jq -e --arg title "$title" --arg section "$section" \
+      '.query.search[] | select(.title == $title) | (.sectiontitle // "" | gsub("_"; " ")) == $section' "$BODY" >/dev/null; then
+      problem "the hit has section '$(jq -r --arg title "$title" '.query.search[] | select(.title == $title) | .sectiontitle // "none"' "$BODY")', expected '$section'"
+    fi
+  else
+    problem "'$new_word' did not find '$title' within 20 s: $(search_titles)"
+  fi
+  finish "edit: '$new_word' finds '$title' in section '$section' $((SECONDS - started)) s after edit.php, without Sync"
+
+  if ! poll 20 search_lacks "$old_word" "$title"; then
+    problem "'$old_word' still finds '$title' 20 s after the edit"
+  fi
+  finish "edit: the removed word '$old_word' no longer finds '$title'"
+}
+
+page_gone() {
+  local page_id=$1 word=$2 title=$3
+  [[ $(meili_http_status "/indexes/$PAGES_INDEX/documents/$page_id") == 404 ]] &&
+    [[ $(meili POST "/indexes/$SECTIONS_INDEX/documents/fetch" \
+      --data "{\"filter\": \"page_id = $page_id\", \"limit\": 1}" | jq '.results | length') == 0 ]] &&
+    search_lacks "$word" "$title"
+}
+
+check_delete() {
+  local item title word page_id started
+  item=$(jq -c .delete "$CASES")
+  title=$(canonical "$(field "$item" title)")
+  word=$(field "$item" word)
+  page_id=$(page_info "$title" | jq -r .pageid)
+  if ! poll 5 search_has "$word" "$title"; then
+    fail "delete" "'$word' does not find '$title' before the deletion: $(search_titles)"
+    return
+  fi
+  started=$SECONDS
+  if ! printf '%s\n' "$title" | mw_stdin php maintenance/run.php deleteBatch --u="$ADMIN_USER" --r=e2e; then
+    fail "delete" "maintenance/deleteBatch.php failed for '$title'"
+    return
+  fi
+  if ! poll 20 page_gone "$page_id" "$word" "$title"; then
+    problem "page $page_id still has documents or search results 20 s after the deletion"
+  fi
+  finish "delete: '$title' (page $page_id) left both indexes and the results $((SECONDS - started)) s after deleteBatch.php"
+}
+
+misses_recorded() {
+  mw php maintenance/run.php "$MW_EXT/tests/e2e/TopMisses.php" >"$WORK/misses.out" 2>&1 &&
+    grep -E '^[[{]' "$WORK/misses.out" | tail -n 1 |
+    jq -e --arg query "$1" 'any(.[]; .query == $query and .go >= 1 and .zero >= 3)' >/dev/null
+}
+
+login_as_admin() {
+  local token
+  : >"$COOKIES"
+  COOKIE_ARGS=(-b "$COOKIES" -c "$COOKIES")
+  api action=query meta=tokens type=login
+  token=$(jq -r '.query.tokens.logintoken // empty' "$BODY")
+  api_post action=clientlogin "username=$ADMIN_USER" "password=$ADMIN_PASSWORD" \
+    "logintoken=$token" "loginreturnurl=$BASE/"
+  json '.clientlogin.status == "PASS"'
+}
+
+check_misses() {
+  local miss
+  miss=$(jq -r .miss "$CASES")
+  for _ in 1 2 3; do
+    get /index.php "title=$SPECIAL_SEARCH" "search=$miss" fulltext=1
+  done
+  expect_http 200
+  expect_backend meilisearch
+  get /index.php "title=$SPECIAL_SEARCH" "search=$miss" go=Go
+  expect_http 200
+  if ! poll 20 misses_recorded "$miss"; then
+    problem "MissRecorder::top() does not list '$miss': $(tail -n 5 "$WORK/misses.out")"
+  fi
+  finish "misses: three zero-result searches and a failed Enter for '$miss' are recorded"
+
+  if login_as_admin; then
+    get /index.php "title=$SPECIAL_SEARCH_MISSES"
+    expect_http 200
+    if ! grep -F "$miss" "$BODY" >/dev/null; then
+      problem "'$miss' is not listed"
+    fi
+  else
+    problem "could not log in as $ADMIN_USER: $(head -c 300 "$BODY")"
+  fi
+  COOKIE_ARGS=()
+  finish "misses: Special:SearchMisses lists '$miss' for a sysop"
+}
+
+backend_is() {
+  api action=query list=search "srsearch=$2" srlimit=1 srprop=
+  [[ $(backend) == "$1" ]]
+}
+
+check_fallback() {
+  local query title live_word live_title completion started
+  query=$(jq -r .fallback.query "$CASES")
+  title=$(canonical "$(jq -r .fallback.title "$CASES")")
+  live_word=$(jq -r .edit.fallback_word "$CASES")
+  live_title=$(canonical "$(jq -r .edit.title "$CASES")")
+  completion=$(jq -r '.completion[0].query' "$CASES")
+
+  docker stop -t 5 "$MEILI" >/dev/null
+  api action=query list=search "srsearch=$query" srlimit=20 srprop=
+  expect_http 200
+  expect_backend database
+  if ! jq -e --arg title "$title" '[.query.search[]?.title] | index($title) != null' "$BODY" >/dev/null; then
+    problem "'$title' missing from the database results: $(search_titles) $(jq -c .error "$BODY")"
+  fi
+  finish "fallback: with Meilisearch stopped, list=search '$query' answers from the database"
+
+  api action=query list=search "srsearch=$live_word" srlimit=20 srprop=
+  expect_http 200
+  expect_backend database
+  if ! jq -e --arg title "$live_title" '[.query.search[]?.title] | index($title) != null' "$BODY" >/dev/null; then
+    problem "'$live_title' missing: $(search_titles)"
+  fi
+  finish "fallback: the database index has the live edit ('$live_word' finds '$live_title')"
+
+  api action=opensearch "search=$completion" limit=10
+  expect_http 200
+  expect_backend database
+  finish "fallback: opensearch '$completion' answers from the database"
+
+  docker start "$MEILI" >/dev/null
+  wait_for 60 "Meilisearch after the restart" curl -sf --noproxy 127.0.0.1 "$MEILI_URL/health"
+  started=$SECONDS
+  if poll 75 backend_is meilisearch "$query"; then
+    pass "breaker: search is back on Meilisearch $((SECONDS - started)) s after it restarted"
+  else
+    fail "breaker" "search still answers from '$(backend)' 75 s after Meilisearch restarted"
+  fi
+}
+
+# --- Main ------------------------------------------------------------------------------------
+
+if ! command -v jq >/dev/null; then
+  die setup "jq is not installed"
+fi
+echo "Fixture language $FIXTURE_LANG, MediaWiki $MEDIAWIKI_TEST_IMAGE, Meilisearch $MEILI_IMAGE"
+
+group "Composer dependencies of the extension"
+install_composer_dependencies
+endgroup
+
+group "Start Meilisearch and MediaWiki"
+start_containers
+wait_for 60 Meilisearch curl -sf --noproxy 127.0.0.1 "$MEILI_URL/health"
+create_wiki_key
+wait_for 60 Apache curl -s --noproxy 127.0.0.1 -o /dev/null "$BASE/"
+endgroup
+
+group "Install the wiki and import the fixtures"
+install_wiki
+import_fixtures
+endgroup
+
+group "Build the index"
+build_index
+endgroup
+META_INDEX=$(meta_index)
+PREFIX=${META_INDEX%_meta}
+PAGES_INDEX=${PREFIX}_pages
+SECTIONS_INDEX=${PREFIX}_sections
+SPECIAL_SEARCH=$(special_title Search)
+SPECIAL_SEARCH_STATUS=$(special_title SearchStatus)
+SPECIAL_SEARCH_MISSES=$(special_title SearchMisses)
+
+check_status
+check_indexes
+
+mapfile -t COMPLETION_CASES < <(jq -c '.completion[]' "$CASES")
+for item in "${COMPLETION_CASES[@]}"; do
+  check_completion "$item"
+done
+check_completion_redirect
+
+mapfile -t FULLTEXT_CASES < <(jq -c '.fulltext[]' "$CASES")
+for item in "${FULLTEXT_CASES[@]}"; do
+  check_fulltext "$item" text
+  check_fulltext "$item" ""
+done
+check_prefix
+check_sorts
+check_rest_page
+check_special_search
+
+mapfile -t GO_CASES < <(jq -c '.go[]' "$CASES")
+for item in "${GO_CASES[@]}"; do
+  check_go "$item"
+done
+
+group "MeiliSearch:EvaluateSearch"
+check_evaluate
+endgroup
+
+check_live_edit
+check_delete
+check_misses
+check_fallback
+
+echo
+echo "Summary ($FIXTURE_LANG): ${PASSED} passed, ${#FAILED[@]} failed"
+for label in "${FAILED[@]}"; do
+  echo "  FAIL $label"
+done
+if ((${#FAILED[@]} > 0)); then
+  exit 1
+fi

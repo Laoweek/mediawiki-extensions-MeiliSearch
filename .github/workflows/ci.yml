@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, because the tests use the newest patch of each MediaWiki release and the newest
+    # Meilisearch release, which change without a commit here.
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: php -l, composer validate, phpcs, messages, shellcheck
+        run: scripts/lint.sh
+
+  # Each check prints one PASS or FAIL line and the run ends with a summary. When a check fails,
+  # run.sh prints the MediaWiki and Meilisearch logs after the summary.
+  e2e:
+    name: E2E (MediaWiki ${{ matrix.mediawiki }}, ${{ matrix.lang }}, Meilisearch ${{ matrix.meilisearch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The LTS and every other supported release (mediawiki.org/wiki/Version_lifecycle).
+        mediawiki: ['1.43', '1.45', '1.46']
+        # English and Chinese content, to show that nothing depends on one language.
+        lang: [en, zh]
+        # The oldest supported Meilisearch release.
+        meilisearch: [v1.56]
+        include:
+          # The newest Meilisearch release, so a breaking change shows up before wikis upgrade.
+          - mediawiki: '1.46'
+            lang: zh
+            meilisearch: v1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: End-to-end test
+        run: tests/e2e/run.sh "$FIXTURE_LANG"
+        env:
+          FIXTURE_LANG: ${{ matrix.lang }}
+          MEDIAWIKI_TEST_IMAGE: mediawiki:${{ matrix.mediawiki }}
+          MEILISEARCH_TEST_IMAGE: getmeili/meilisearch:${{ matrix.meilisearch }}

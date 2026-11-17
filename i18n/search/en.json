@@ -1,0 +1,8 @@
+{
+	"@metadata": {
+		"authors": [
+			"MeiliSearch contributors"
+		]
+	},
+	"meilisearch-search-unavailable": "Search is temporarily unavailable. Please try again in a minute."
+}

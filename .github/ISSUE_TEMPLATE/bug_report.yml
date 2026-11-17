@@ -1,0 +1,33 @@
+name: Bug report
+description: Search does not behave as the README says
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens and what you expected
+      description: The search text, where you typed it (search box, Special:Search, API) and the page you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Search status
+      description: >-
+        The output of `php maintenance/run.php MeiliSearch:Sync --status`, or the JSON of
+        api.php?action=query&meta=meilisearchstatus&format=json.
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Extension commit (Special:Version shows it), MediaWiki version, Meilisearch version, content language
+      placeholder: MeiliSearch a1b2c3d, MediaWiki 1.43.11, Meilisearch 1.56.2, zh
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: Lines from the MeiliSearch log channel ($wgDebugLogGroups['MeiliSearch']) around the problem.
+      render: text

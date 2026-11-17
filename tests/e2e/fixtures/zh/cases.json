@@ -1,0 +1,43 @@
+{
+	"install_lang": "zh-cn",
+	"locale": "cmn",
+	"completion": [
+		{ "id": "C1", "about": "title prefix, one suggestion per page", "query": "星光", "first": "星光图书馆", "absent": [ "星光公共图书馆" ] },
+		{ "id": "C2", "about": "display title", "query": "米拉贝尔", "first": "七号站" },
+		{ "id": "C3", "about": "namespace prefix", "query": "Help:编辑", "first": "Help:编辑入门" },
+		{ "id": "C4", "about": "category rank breaks a tie", "query": "铜铃", "first": "铜铃 (歌曲)" },
+		{ "id": "C6", "about": "traditional characters for a simplified title", "query": "鐘樓碼頭", "first": "钟楼码头" },
+		{ "id": "C7", "about": "pinyin", "query": "zhonglou", "first": "钟楼码头" }
+	],
+	"completion_redirect": { "id": "C5", "about": "redirect whose name is not a prefix of its target", "query": "旧档案", "title": "星光图书馆", "matched_title": "旧档案馆" },
+	"fulltext": [
+		{ "id": "F1", "about": "term only in a deep section", "query": "云母纸", "first": "星光图书馆", "section": "地图修复", "highlight": "云母纸" },
+		{ "id": "F2", "about": "second of two sections with the same heading", "query": "雾笛", "first": "星光图书馆", "section": "注释_2", "highlight": "雾笛" },
+		{ "id": "F3", "about": "matched redirect", "query": "旧档案馆", "first": "星光图书馆", "redirect": "旧档案馆" },
+		{ "id": "F4", "about": "navbox text is not indexed", "query": "绛紫", "contains": [ "灯笼节" ], "absent": [ "星光图书馆", "明湾镇" ] },
+		{ "id": "F5", "about": "category rank breaks a tie", "query": "铜铃", "first": "铜铃 (歌曲)" },
+		{ "id": "F6", "about": "title, redirects and text all match", "query": "图书馆", "contains": [ "星光图书馆" ] }
+	],
+	"prefix": { "id": "F7", "query": "沿海 prefix:铜铃", "plain_query": "沿海", "prefix": "铜铃" },
+	"sort_query": "明湾镇",
+	"rest_page": { "id": "F8", "query": "云母纸", "first": "星光图书馆" },
+	"special_search": {
+		"section": { "id": "S1", "query": "雾笛", "page": "星光图书馆", "anchor": "注释_2" },
+		"redirect": { "id": "S2", "query": "旧档案馆", "redirect": "旧档案馆" }
+	},
+	"go": [
+		{ "id": "G1", "about": "punctuation inside a name", "query": "钟楼·码头", "target": "钟楼码头" },
+		{ "id": "G2", "about": "traditional characters for a simplified title", "query": "鐘樓碼頭", "target": "钟楼码头" },
+		{ "id": "G3", "about": "pinyin", "query": "zhongloumatou", "target": "钟楼码头" },
+		{ "id": "G4", "about": "folded redirect name with full-width punctuation", "query": "旧档案馆！", "target": "星光图书馆" },
+		{ "id": "G5", "about": "display title", "query": "米拉贝尔天文台", "target": "七号站" },
+		{ "id": "G6", "about": "two pages fold to the same key, so no jump", "query": "夜猫子！", "target": null },
+		{ "id": "G9", "about": "a code that starts a section heading goes to that section", "query": "7-4", "target": "港湾灯会#7-4 夜渡" },
+		{ "id": "G10", "about": "a code without its separator does not go to the section", "query": "74", "target": null }
+	],
+	"edit": { "title": "石英磨坊", "file": "edit.wiki", "old_word": "琥珀梭", "new_word": "青瓷锤", "section": "修复", "fallback_word": "gearloom" },
+	"delete": { "title": "潮汐渡轮", "word": "藤壶草" },
+	"miss": "xylophonequasar",
+	"fallback": { "query": "vellumark", "title": "星光图书馆" },
+	"evaluate": [ "completion:0.7", "fulltext:0.8", "go:0.55" ]
+}

@@ -1,0 +1,8 @@
+{
+	"@metadata": {
+		"authors": [
+			"MeiliSearch contributors"
+		]
+	},
+	"meilisearch-search-unavailable": "Error shown on Special:Search and returned by the search APIs when Meilisearch cannot answer a full text search and the database fallback ($wgMeiliSearchFallback) is turned off."
+}
