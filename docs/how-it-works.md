@@ -135,7 +135,7 @@ MediaWiki first looks for a page with the exact title or a simple change of case
 1. It parses the text as a title. A namespace prefix limits the lookup to that namespace, with Media treated as File, and without one the lookup covers `$wgContentNamespaces`. Special pages are skipped.
 2. It folds the text into a key: NFKC normalization, lower case, then removal of whitespace, punctuation, symbols, separators and control characters.
 3. When exactly one page in those namespaces has the key in `name_keys` and the page exists, Enter goes to that page.
-4. Otherwise it looks the key up in `heading_keys` of the sections index, when the key is longer than one character, together with the code key of the text. When the matching sections it fetches, at most three, are all on one page, Enter goes to the anchor of the first.
+4. Otherwise it looks the key up in `heading_keys` of the sections index, when the key is longer than one character, together with the code key of the text. It asks for at most one matching section per page. When only one page has a match, Enter goes to the anchor of that section.
 
 | Typed | Key | Goes to |
 |---|---|---|
