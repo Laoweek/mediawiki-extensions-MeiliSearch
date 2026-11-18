@@ -93,7 +93,7 @@ The `state` document in `<prefix>_meta` is how Sync and the web servers agree on
 
 ## Ranking
 
-`includes/Schema.php` sets the pages index to search these attributes in this order: `title`, `display_title`, `redirects`, `name_variants`, `name_chars`, `name_latin`, `name_initials`, `defaultsort`, `heading`, `opening_text`, `category`, `text`, `auxiliary_text`, `file_text`. Meilisearch then orders matches by these ranking rules, each breaking the ties the earlier ones leave:
+`includes/Schema.php` sets the pages index to search these attributes in this order: `title`, `display_title`, `redirects`, `name_variants`, `name_chars`, `name_initials`, `name_latin`, `defaultsort`, `heading`, `opening_text`, `category`, `text`, `auxiliary_text`, `file_text`. Meilisearch then orders matches by these ranking rules, each breaking the ties the earlier ones leave:
 
 | Rule | Puts first |
 |---|---|
@@ -107,7 +107,7 @@ The `state` document in `<prefix>_meta` is how Sync and the web servers agree on
 | `exactness` | Matches of the exact query words |
 | `links:desc` | Pages more pages link to |
 
-The link count is the last rule, so it decides only between matches that are equally good by every other rule, such as several titles that start with the typed text. Typo tolerance is off for numbers, so digits must match exactly. When the content language has a Meilisearch locale, both indexes declare it for all attributes and the extension's searches send it. `pagination.maxTotalHits` is 1,000.
+The link count is the last rule, so it decides only between matches that are equally good by every other rule, such as several titles that start with the typed text. Typo tolerance is off for numbers, so digits must match exactly. Words of 4 to 8 letters allow one typo and longer words two, so `lumn harbor` finds "Lumen Harbor". Pinyin initials allow no typo and come before full pinyin, because initials are abbreviations: with a typo, `hebs` would otherwise find the start of another name's pinyin, `hebei…`, before the page whose initials it is. Meilisearch's default starts at 5 letters, which left a typo in a short word without any result. When the content language has a Meilisearch locale, both indexes declare it for all attributes and the extension's searches send it. `pagination.maxTotalHits` is 1,000.
 
 ### Category rank
 

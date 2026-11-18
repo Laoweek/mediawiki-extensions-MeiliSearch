@@ -14,9 +14,21 @@ use MediaWiki\MainConfigNames;
  * the indexes must be rebuilt.
  */
 class Schema {
-	/** The fields completion searches: names only, never body text. */
+	/**
+	 * The fields completion searches: names only, never body text. Pinyin initials come before
+	 * full pinyin, so typed initials beat a typo in the start of another name's pinyin.
+	 */
 	public const NAME_ATTRIBUTES = [
-		'title', 'display_title', 'redirects', 'name_variants', 'name_chars', 'name_latin', 'name_initials',
+		'title', 'display_title', 'redirects', 'name_variants', 'name_chars', 'name_initials', 'name_latin',
+	];
+
+	/**
+	 * Digits must match exactly. Words of 4 letters allow one typo, one less than Meilisearch's
+	 * default, because short names and words such as "Forh" for "Forth" were found by nothing.
+	 */
+	public const TYPO_TOLERANCE = [
+		'disableOnNumbers' => true,
+		'minWordSizeForTypos' => [ 'oneTypo' => 4, 'twoTypos' => 9 ],
 	];
 
 	private const EQUALITY_FILTER = [
@@ -49,7 +61,8 @@ class Schema {
 				// Among matches that are equally good by every other rule, the most linked page first.
 				'links:desc',
 			],
-			'typoTolerance' => [ 'disableOnNumbers' => true ],
+			// Initials are abbreviations, so a typo in them stands for some other name.
+			'typoTolerance' => self::TYPO_TOLERANCE + [ 'disableOnAttributes' => [ 'name_initials' ] ],
 			'filterableAttributes' => [ [
 				// title_key also serves STARTS WITH, which needs only equality.
 				'attributePatterns' => [ 'id', 'namespace', 'category', 'name_keys', 'name_loose_keys', 'title_key' ],
@@ -70,6 +83,8 @@ class Schema {
 				'features' => self::EQUALITY_FILTER,
 			] ],
 			'proximityPrecision' => 'byAttribute',
+			// The same as the pages index, so a snippet highlights the words a page matched.
+			'typoTolerance' => self::TYPO_TOLERANCE,
 		] + $this->localizedAttributes();
 	}
 

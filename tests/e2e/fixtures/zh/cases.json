@@ -7,7 +7,8 @@
 		{ "id": "C3", "about": "namespace prefix", "query": "Help:编辑", "first": "Help:编辑入门" },
 		{ "id": "C4", "about": "category rank breaks a tie", "query": "铜铃", "first": "铜铃 (歌曲)" },
 		{ "id": "C6", "about": "traditional characters for a simplified title", "query": "鐘樓碼頭", "first": "钟楼码头" },
-		{ "id": "C7", "about": "pinyin", "query": "zhonglou", "first": "钟楼码头" }
+		{ "id": "C7", "about": "pinyin", "query": "zhonglou", "first": "钟楼码头" },
+		{ "id": "C9", "about": "pinyin initials before a typo in another name's full pinyin", "query": "hebs", "first": "黑二白山" }
 	],
 	"completion_redirect": { "id": "C5", "about": "redirect whose name is not a prefix of its target", "query": "旧档案", "title": "星光图书馆", "matched_title": "旧档案馆" },
 	"fulltext": [

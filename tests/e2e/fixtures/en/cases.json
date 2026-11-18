@@ -6,6 +6,7 @@
 		{ "id": "C2", "about": "display title", "query": "Mirabel Obs", "first": "Station 7" },
 		{ "id": "C3", "about": "namespace prefix", "query": "Help:Edit", "first": "Help:Editing basics" },
 		{ "id": "C4", "about": "category rank breaks a tie", "query": "Copper Bell", "first": "Copper Bell (song)" },
+		{ "id": "C8", "about": "a typo in a word of four letters", "query": "Lumn Harbor", "first": "Lumen Harbor" },
 		{ "id": "C6", "about": "the more linked of two equally good matches comes first", "query": "Saltmarsh", "first": "Saltmarsh Gate" },
 		{ "id": "C7", "about": "a redirect named like the query, in other case, before a title that starts with it", "query": "gull rock", "first": "Gull Rock", "rest_first": "Keeper's Cottage" }
 	],

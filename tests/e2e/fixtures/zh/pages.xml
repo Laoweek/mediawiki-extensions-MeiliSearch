@@ -357,4 +357,30 @@
       <text xml:space="preserve">#REDIRECT [[星光图书馆]]</text>
     </revision>
   </page>
+  <page>
+    <title>黑二白山</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-27T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''黑二白山'''是明湾镇北面的一座小山，山顶有一块白色的大石头。</text>
+    </revision>
+  </page>
+  <page>
+    <title>河北山庄</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-28T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''河北山庄'''是明湾镇河北岸的一座旧农庄，现在是渡轮工人的宿舍。</text>
+    </revision>
+  </page>
 </mediawiki>
