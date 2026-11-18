@@ -9,6 +9,7 @@ use MediaWiki\Language\Language;
 use MediaWiki\Languages\LanguageConverterFactory;
 use Normalizer;
 use Overtrue\Pinyin\Pinyin;
+use Transliterator;
 
 /**
  * Everything that depends on the wiki's language: the Meilisearch locale, the extra name
@@ -40,6 +41,7 @@ class LanguageProfile {
 	private LanguageConverterFactory $converterFactory;
 	private HookContainer $hookContainer;
 	private ?ILanguageConverter $converter = null;
+	private static ?Transliterator $latinAscii = null;
 
 	public function __construct(
 		Language $contentLanguage,
@@ -134,6 +136,20 @@ class LanguageProfile {
 			return '';
 		}
 		return preg_replace( '/[\s\p{P}\p{S}\p{Z}\p{C}]+/u', '', mb_strtolower( $text ) ) ?? '';
+	}
+
+	/**
+	 * The key of foldKey() without the marks on Latin letters and after ICU's Latin-ASCII
+	 * transliteration, so "miguel bose" or "soren" finds a name written "Miguel Bosé" or "Søren".
+	 * Only Latin letters change: in other scripts, such as kana, a mark makes another letter.
+	 */
+	public function looseKey( string $text ): string {
+		// Latin-ASCII alone keeps a second mark that has no precomposed letter, as in "ẹ́".
+		self::$latinAscii ??= Transliterator::createFromRules(
+			':: NFD; [:Latin:] { [:Mn:]+ > ; :: NFC; :: [:Latin:] Latin-ASCII;'
+		);
+		$ascii = self::$latinAscii ? self::$latinAscii->transliterate( $text ) : false;
+		return $this->foldKey( $ascii === false ? $text : $ascii );
 	}
 
 	/**

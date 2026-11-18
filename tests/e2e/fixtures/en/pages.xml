@@ -383,4 +383,96 @@ Navigation box for places in Lumen Harbor. Add it to the end of a page about a p
       <text xml:space="preserve">'''Saltmarsh Gate''' is a stone arch on the coast road out of town. Walkers pass under it on their way to the walled garden by the estuary, and carts once paid a toll there.</text>
     </revision>
   </page>
+  <page>
+    <title>Gull Rock Lighthouse</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-23T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Gull Rock Lighthouse''' is a white tower on the outer breakwater, lit since 1902.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Keeper&apos;s Cottage</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-24T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Keeper's Cottage''' is the stone house on the islet at the mouth of the bay, where the families of the lamp keepers lived.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Gull Rock</title>
+    <ns>0</ns>
+    <redirect title="Keeper&apos;s Cottage" />
+    <revision>
+      <timestamp>2026-01-25T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">#REDIRECT [[Keeper's Cottage]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Søren Kiln</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-26T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Søren Kiln''' is a brick kiln on the east bank, named after the potter who fired its first load.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Adẹ́ Orchard</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-26T09:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Adẹ́ Orchard''' is a walled orchard of quince and medlar trees above the ferry landing.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Lumière Hall</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-27T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Lumière Hall''' is the concert hall of the harbour school. Its name is often written [[Lumiere Hall]], which is another building.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Lumiere Hall</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-28T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Lumiere Hall''' is a warehouse by the ferry slip, used for markets in winter.</text>
+    </revision>
+  </page>
 </mediawiki>

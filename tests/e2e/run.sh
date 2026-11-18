@@ -434,12 +434,16 @@ check_indexes() {
   finish "indexes: $PAGES_INDEX settings use locale $locale, rank:desc and \$wgMeiliSearchSettings"
 }
 
+# REST search/title names the page a redirect leads to, so a case whose first suggestion is a
+# redirect gives that page as rest_first.
 check_completion() {
-  local item=$1 id about query first absent
+  local item=$1 id about query first rest_first absent
   id=$(field "$item" id)
   about=$(field "$item" about)
   query=$(field "$item" query)
   first=$(canonical "$(field "$item" first)")
+  rest_first=$(field "$item" rest_first)
+  rest_first=$(canonical "${rest_first:-$(field "$item" first)}")
 
   api action=opensearch "search=$query" limit=10
   expect_http 200
@@ -458,10 +462,10 @@ check_completion() {
   get /rest.php/v1/search/title "q=$query" limit=10
   expect_http 200
   expect_backend meilisearch
-  if ! jq -e --arg title "$first" '.pages[0].title == $title' "$BODY" >/dev/null; then
+  if ! jq -e --arg title "$rest_first" '.pages[0].title == $title' "$BODY" >/dev/null; then
     problem "pages $(jq -c '[.pages[]?.title]' "$BODY")"
   fi
-  finish "$id REST search/title '$query' ($about): first page is '$first'"
+  finish "$id REST search/title '$query' ($about): first page is '$rest_first'"
 }
 
 check_completion_redirect() {
@@ -796,9 +800,83 @@ check_misses() {
   finish "misses: Special:SearchMisses lists '$miss' for a sysop"
 }
 
+# top_misses: the queries MissRecorder::top() lists, one per line in lower case, because a
+# failed Enter records the title form of the query.
+top_misses() {
+  mw php maintenance/run.php "$MW_EXT/tests/e2e/TopMisses.php" >"$WORK/misses.out" 2>&1 &&
+    grep -E '^[[{]' "$WORK/misses.out" | tail -n 1 | jq -r '.[].query | ascii_downcase'
+}
+
+miss_listed() {
+  top_misses | grep -Fx -- "$1" >/dev/null
+}
+
+miss_unlisted() {
+  local queries
+  queries=$(top_misses) && ! grep -Fx -- "$1" >/dev/null <<<"$queries"
+}
+
+# A miss leaves the list once Enter finds a page for it, also by the loose key.
+check_miss_resolved() {
+  local item query title
+  item=$(jq -c '.miss_resolved // empty' "$CASES")
+  if [[ -z $item ]]; then
+    return
+  fi
+  query=$(field "$item" query)
+  title=$(field "$item" title)
+  get /index.php "title=$SPECIAL_SEARCH" "search=$query" go=Go
+  expect_http 200
+  if ! poll 20 miss_listed "$query"; then
+    problem "MissRecorder::top() does not list '$query': $(tail -n 5 "$WORK/misses.out")"
+  elif ! mw_stdin php maintenance/run.php edit --user="$ADMIN_USER" --summary=e2e "$title" \
+    <<<"'''$title''' is a page created after readers searched for it."; then
+    problem "maintenance/edit.php failed for '$title'"
+  elif ! poll 30 miss_unlisted "$query"; then
+    problem "MissRecorder::top() still lists '$query' 30 s after '$title' was created"
+  fi
+  finish "misses: '$query' leaves the list once '$title' exists"
+}
+
 backend_is() {
   api action=query list=search "srsearch=$2" srlimit=1 srprop=
   [[ $(backend) == "$1" ]]
+}
+
+meili_task_succeeded() {
+  [[ $(meili GET "/tasks/$1" | jq -r .status) == succeeded ]]
+}
+
+# meili_settled <task JSON>: waits up to 30 s until Meilisearch has processed the task.
+meili_settled() {
+  local uid
+  uid=$(jq -r '.taskUid // empty' <<<"$1")
+  [[ -n $uid ]] && poll 30 meili_task_succeeded "$uid"
+}
+
+# Right after an upgrade, until Sync has rebuilt the index, the new code searches an index built by
+# the old one. An index without the name_loose_keys filter must still answer from Meilisearch.
+check_index_from_before() {
+  local item query first settings
+  item=$(jq -c '.index_from_before // empty' "$CASES")
+  if [[ -z $item ]]; then
+    return
+  fi
+  query=$(field "$item" query)
+  first=$(canonical "$(field "$item" first)")
+  settings=$(meili GET "/indexes/$PAGES_INDEX/settings/filterable-attributes")
+  meili_settled "$(meili PUT "/indexes/$PAGES_INDEX/settings/filterable-attributes" --data \
+    "$(jq -c '[.[] | .attributePatterns -= ["name_loose_keys"]]' <<<"$settings")")" ||
+    problem "could not remove name_loose_keys from the filterable attributes"
+  api action=query list=search "srsearch=$query" srlimit=10 srprop=
+  expect_http 200
+  expect_backend meilisearch
+  if ! jq -e --arg title "$first" '.query.search[0].title == $title' "$BODY" >/dev/null; then
+    problem "first result is not '$first': $(search_titles)"
+  fi
+  meili_settled "$(meili PUT "/indexes/$PAGES_INDEX/settings/filterable-attributes" --data "$settings")" ||
+    problem "could not restore the filterable attributes"
+  finish "upgrade: an index without name_loose_keys still answers '$query' from Meilisearch, '$first' first"
 }
 
 check_fallback() {
@@ -1066,7 +1144,9 @@ endgroup
 check_live_edit
 check_delete
 check_misses
+check_miss_resolved
 check_link_counts
+check_index_from_before
 check_fallback
 check_schema_inputs
 check_bad_selector

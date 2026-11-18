@@ -10,7 +10,7 @@ namespace MediaWiki\Extension\MeiliSearch\Search;
 class QueryParser {
 	private const PREFIX = '/(?<!\S)prefix:(.*)$/isu';
 	private const KEYWORD = '/(?<!\S)(intitle|incategory):("[^"]*"|\S+)/iu';
-	private const PHRASE_OR_EXCLUSION = '/"|(?<!\S)-\S/u';
+	public const PHRASE_OR_EXCLUSION = '/"|(?<!\S)-\S/u';
 
 	public function parse( string $query ): ParsedQuery {
 		$prefix = null;

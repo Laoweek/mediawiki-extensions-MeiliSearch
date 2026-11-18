@@ -41,7 +41,8 @@ For wikitext pages, `includes/Document/TextExtractor.php` reads the HTML the par
 | `name_chars` | For names with Han, Hiragana, Katakana or Hangul: each such character as its own word, other letter and digit runs whole | Searched |
 | `name_latin` | Chinese wikis: the pinyin of each name's Han characters as one word, without tones | Searched |
 | `name_initials` | Chinese wikis: the pinyin initials of the same characters | Searched |
-| `name_keys` | Folded keys of every name, its `name_variants`, and the `name_latin` of names with two or more Han characters | Filter for Enter and misses |
+| `name_keys` | Folded keys of every name, its `name_variants`, and the `name_latin` of names with two or more Han characters | Filter for Enter, exact names and misses |
+| `name_loose_keys` | The same keys without the accents of Latin letters, see [Enter](#enter) | Filter for Enter, exact names and misses |
 | `title_key` | Title with namespace, in lower case | Filter for `prefix:` |
 | `defaultsort` | The `DEFAULTSORT` key, when set | Searched |
 | `heading` | Section headings, without those listed in `MediaWiki:Search-ignored-headings` | Searched |
@@ -118,10 +119,11 @@ Because `rank:desc` comes after the relevance rules, a high rank only decides be
 
 `includes/Search/FullTextSearcher.php` ranks pages in the pages index and takes snippets from the sections index, so the pages index never returns or crops body text. One full-text search makes these requests:
 
-1. A search of the pages index with the query text and filters. It returns the page fields and highlights matches in `title`, `display_title`, `redirects` and `category`.
-2. One multi-search on the sections index, limited to the pages on the current result page. It asks for the best matching section of each page and for the lead section of each page, cropped to 30 words. A page with no matching section, because it matched by name or category, shows its lead.
+1. A search of the pages index for pages with a name of exactly the query, by the folded key that [Enter](#enter) uses, among the names only, with the same filters and at most 3 hits. Pages whose `name_loose_keys` have the query's loose key follow those whose `name_keys` have its key, so `Rosé` puts "Rosé" before "Rose". It is skipped for queries with phrases or exclusions and for date sorts. These pages come first, because otherwise a title that merely starts with the query ranks above a page whose redirect is the query: `USA` would show "USA Today" before "United States".
+2. A search of the pages index with the query text and filters, without the pages of step 1. On the first page of results, steps 1 and 2 are one multi-search: this search asks for 3 more hits than the page holds, and the pages of step 1 are taken out of them. Later pages run step 1 first and leave its pages out with a filter, so paging stays consistent. It returns the page fields and highlights matches in `title`, `display_title`, `redirects` and `category`.
+3. One multi-search on the sections index, limited to the pages on the current result page. It asks for the best matching section of each page and for the lead section of each page, cropped to 30 words. A page with no matching section, because it matched by name or category, shows its lead.
 
-The extension then drops hits whose title now belongs to another page ID or that the reader may not read. A result says "redirect from" when a redirect matched more characters than the title and display title, and links to a section when its snippet comes from a section other than the lead. Results whose offset is a multiple of the page size use Meilisearch's page mode, which counts matches exactly, and other offsets use an estimated total.
+The extension then drops hits whose title now belongs to another page ID or that the reader may not read. A result says "redirect from" when a redirect matched more characters than the title and display title, and links to a section when its snippet comes from a section other than the lead. Results whose offset, after the pages of step 1, is a multiple of the page size use Meilisearch's page mode, which counts matches exactly, and other offsets use an estimated total.
 
 The sorts `last_edit_desc`, `last_edit_asc`, `create_timestamp_desc` and `create_timestamp_asc` order by `touched` and `created`. Without query text Meilisearch sorts. With query text the extension fetches the 1,000 best matches, sorts them by the timestamp itself, then fetches the result page and its snippets.
 
@@ -131,7 +133,7 @@ When a full-text search finds nothing, "Did you mean" searches only the name att
 
 ### Completion
 
-Search box suggestions search only the name attributes of the pages index, with a timeout of 0.5 seconds, except queries that are only a namespace prefix and queries in the Special namespace, which go to MediaWiki's own prefix search. MediaWiki answers a blank query with no suggestions before any backend runs. One request covers every language variant, because the index holds names in all variants, so the extension skips MediaWiki's loop over variants. When a redirect matched more characters than the title and display title, the suggestion is the redirect, so skins can show "redirected from".
+Search box suggestions search only the name attributes of the pages index, with a timeout of 0.5 seconds, and put pages with a name of exactly the typed text first, as full-text search does, except queries that are only a namespace prefix and queries in the Special namespace, which go to MediaWiki's own prefix search. MediaWiki answers a blank query with no suggestions before any backend runs. One request covers every language variant, because the index holds names in all variants, so the extension skips MediaWiki's loop over variants. When a redirect matched more characters than the title and display title, the suggestion is the redirect, so skins can show "redirected from".
 
 ### Enter
 
@@ -139,7 +141,7 @@ MediaWiki first looks for a page with the exact title or a simple change of case
 
 1. It parses the text as a title. A namespace prefix limits the lookup to that namespace, with Media treated as File, and without one the lookup covers `$wgContentNamespaces`. Special pages are skipped.
 2. It folds the text into a key: NFKC normalization, lower case, then removal of whitespace, punctuation, symbols, separators and control characters.
-3. When exactly one page in those namespaces has the key in `name_keys` and the page exists, Enter goes to that page.
+3. When exactly one page in those namespaces has the key in `name_keys` and the page exists, Enter goes to that page. Otherwise it tries the loose key in `name_loose_keys`: the same key without the marks on Latin letters and after ICU's Latin-ASCII transliteration of Latin letters only, which turns letters such as `ø` and `ß` into `o` and `ss`, while other scripts stay as they are. So `miguel bose` goes to "Miguel Bosé".
 4. Otherwise it looks the key up in `heading_keys` of the sections index, when the key is longer than one character, together with the code key of the text. It asks for at most one matching section per page. When only one page has a match, Enter goes to the anchor of that section.
 
 | Typed | Key | Goes to |
@@ -238,4 +240,4 @@ $wgMeiliSearchSettings = [
 ];
 ```
 
-Keys the extension does not set for the pages index, such as `synonyms`, `stopWords` or `proximityPrecision`, do not conflict with it. A replacement for `searchableAttributes`, `displayedAttributes`, `filterableAttributes`, `sortableAttributes` or `pagination` must keep what the extension relies on: it searches the name attributes on their own, filters on `id`, `namespace`, `category`, `name_keys` and `title_key`, sorts on `touched` and `created`, reads the returned fields listed above, and assumes 1,000 hits for date sorts. A replacement for `rankingRules`, `typoTolerance` or `localizedAttributes` drops the extension's choices described under [Ranking](#ranking).
+Keys the extension does not set for the pages index, such as `synonyms`, `stopWords` or `proximityPrecision`, do not conflict with it. A replacement for `searchableAttributes`, `displayedAttributes`, `filterableAttributes`, `sortableAttributes` or `pagination` must keep what the extension relies on: it searches the name attributes on their own, filters on `id`, `namespace`, `category`, `name_keys`, `name_loose_keys` and `title_key`, sorts on `touched` and `created`, reads the returned fields listed above, and assumes 1,000 hits for date sorts. A replacement for `rankingRules`, `typoTolerance` or `localizedAttributes` drops the extension's choices described under [Ranking](#ranking).

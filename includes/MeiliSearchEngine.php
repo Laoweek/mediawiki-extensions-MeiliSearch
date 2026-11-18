@@ -8,6 +8,7 @@ use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
 use MediaWiki\Extension\MeiliSearch\Search\Backend;
 use MediaWiki\Extension\MeiliSearch\Search\Breaker;
+use MediaWiki\Extension\MeiliSearch\Search\ExactNames;
 use MediaWiki\Extension\MeiliSearch\Search\Filter;
 use MediaWiki\Extension\MeiliSearch\Search\FullTextSearcher;
 use MediaWiki\Extension\MeiliSearch\Search\Highlight;
@@ -211,7 +212,8 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		$searchOn = $parsed->inTitle ? Schema::NAME_ATTRIBUTES : null;
 		$sort = self::SORTS[$this->getSort()] ?? null;
 		if ( $sort === null ) {
-			return $searcher->search( $parsed->text, $filters, $searchOn, $this->offset, $this->limit );
+			return $searcher->search( $parsed->text, $filters, $searchOn, $this->offset, $this->limit, [],
+				$this->nameKeys( $parsed->text ) );
 		}
 
 		[ $field, $descending ] = $sort;
@@ -376,14 +378,27 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			'attributesToSearchOn' => Schema::NAME_ATTRIBUTES,
 			'attributesToRetrieve' => [ 'id', 'namespace', 'title' ],
 			'attributesToHighlight' => [ 'title', 'display_title', 'redirects' ],
-			'offset' => $this->offset,
-			'limit' => $this->limit,
 		] + Highlight::PARAMETERS + $this->localesParameter();
 		$namespaceFilter = $this->namespaceFilter( $this->namespaces );
 		if ( $namespaceFilter !== null ) {
-			$query['filter'] = $namespaceFilter;
+			$query['filter'] = [ $namespaceFilter ];
 		}
-		$hits = $this->client->search( $this->indexNames->pages(), $query, Client::COMPLETION_TIMEOUT )['hits'];
+		$exactNames = new ExactNames( $this->client, $this->indexNames->pages() );
+		$nameKeys = $this->nameKeys( $search );
+		if ( $this->offset === 0 && ( $nameKeys[0] ?? '' ) !== '' ) {
+			$hits = $exactNames->firstPage( $query, $nameKeys, $this->limit, Client::COMPLETION_TIMEOUT )['hits'];
+		} else {
+			$exactHits = $exactNames->find( $query, $nameKeys, Client::COMPLETION_TIMEOUT );
+			$shownExact = array_slice( $exactHits, $this->offset, $this->limit );
+			$query = ExactNames::exclude( $query, $exactHits ) + [
+				'offset' => max( 0, $this->offset - count( $exactHits ) ),
+				'limit' => $this->limit - count( $shownExact ),
+			];
+			$hits = array_merge(
+				$shownExact,
+				$this->client->search( $this->indexNames->pages(), $query, Client::COMPLETION_TIMEOUT )['hits']
+			);
+		}
 
 		$suggestions = [];
 		$score = count( $hits );
@@ -405,6 +420,17 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		}
 		$title = Title::makeTitleSafe( $namespace, (string)$hit['title'] );
 		return $title ? new SearchSuggestion( $score, $title->getPrefixedText(), $title, (int)$hit['id'] ) : null;
+	}
+
+	/**
+	 * @return string[] The folded key and the loose key of the text, see ExactNames::find(). None
+	 *  when the text uses phrases or exclusions and so does not name a page
+	 */
+	private function nameKeys( string $text ): array {
+		if ( preg_match( QueryParser::PHRASE_OR_EXCLUSION, $text ) ) {
+			return [];
+		}
+		return [ $this->languageProfile->foldKey( $text ), $this->languageProfile->looseKey( $text ) ];
 	}
 
 	/**

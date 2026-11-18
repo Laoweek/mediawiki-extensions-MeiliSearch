@@ -24,7 +24,7 @@ use Wikimedia\Timestamp\ConvertibleTimestamp;
  */
 class DocumentBuilder {
 	/** Raise when documents change shape or content, so Sync rebuilds the indexes. */
-	public const VERSION = 3;
+	public const VERSION = 4;
 
 	/** Meilisearch indexes at most 65,535 words of a field, and long file text slows every build. */
 	private const FILE_TEXT_LIMIT = 50000;
@@ -233,11 +233,14 @@ class DocumentBuilder {
 		$fields = array_map( static fn ( $values ) => array_values( array_unique( $values ) ), $fields );
 
 		$keys = [];
+		$looseKeys = [];
 		foreach ( $keyForms as $form ) {
 			$keys[] = $this->languageProfile->foldKey( $form );
+			$looseKeys[] = $this->languageProfile->looseKey( $form );
 		}
 		// Not array keys: those turn names like "1945" into integers.
 		$fields['name_keys'] = array_values( array_diff( array_unique( $keys ), [ '' ] ) );
+		$fields['name_loose_keys'] = array_values( array_diff( array_unique( $looseKeys ), [ '' ] ) );
 		return $fields;
 	}
 

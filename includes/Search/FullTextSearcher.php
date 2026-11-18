@@ -47,32 +47,66 @@ class FullTextSearcher {
 	 * @param int $offset
 	 * @param int $limit
 	 * @param string[] $sort Meilisearch sort, strict only without query text
+	 * @param string[] $nameKeys Folded keys of the query text: pages with a name of one of these
+	 *  keys come first. None to rank all pages by relevance alone
 	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool}
 	 * @throws MeiliSearchException
 	 */
 	public function search(
-		string $text, array $filters, ?array $searchOn, int $offset, int $limit, array $sort = []
+		string $text, array $filters, ?array $searchOn, int $offset, int $limit, array $sort = [],
+		array $nameKeys = []
 	): array {
 		$query = $this->pageQuery( $text, $filters, $searchOn );
 		if ( $sort ) {
 			$query['sort'] = $sort;
 		}
+		$exactNames = new ExactNames( $this->client, $this->indexNames->pages() );
+		if ( $offset === 0 && $limit > 0 && ( $nameKeys[0] ?? '' ) !== '' ) {
+			return $this->firstPage( $exactNames, $text, $query, $nameKeys, $limit );
+		}
+		$exactHits = $exactNames->find( $query, $nameKeys, Client::SEARCH_TIMEOUT );
+		$query = ExactNames::exclude( $query, $exactHits );
+		$shownExact = array_slice( $exactHits, $offset, $limit );
+		$offset = max( 0, $offset - count( $exactHits ) );
+		$limit -= count( $shownExact );
+
 		// Page mode counts every match exactly, offset mode only estimates the total.
-		if ( $limit > 0 && $offset % $limit === 0 ) {
-			$query['page'] = intdiv( $offset, $limit ) + 1;
+		if ( $limit === 0 || $offset % $limit === 0 ) {
+			$query['page'] = $limit === 0 ? 1 : intdiv( $offset, $limit ) + 1;
 			$query['hitsPerPage'] = $limit;
 		} else {
 			$query['offset'] = $offset;
 			$query['limit'] = $limit;
 		}
 		$response = $this->client->search( $this->indexNames->pages(), $query, Client::SEARCH_TIMEOUT );
-		$hits = $response['hits'];
+		$hits = array_merge( $shownExact, $response['hits'] );
 
 		return [
 			'hits' => $hits,
 			'snippets' => $this->snippets( $text, array_column( $hits, 'id' ) ),
-			'total' => (int)( $response['totalHits'] ?? $response['estimatedTotalHits'] ),
+			'total' => count( $exactHits ) + (int)( $response['totalHits'] ?? $response['estimatedTotalHits'] ),
 			'approximate' => !isset( $response['totalHits'] ),
+		];
+	}
+
+	/**
+	 * The first page in one request to the pages index, see ExactNames::firstPage().
+	 *
+	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool}
+	 * @throws MeiliSearchException
+	 */
+	private function firstPage(
+		ExactNames $exactNames, string $text, array $query, array $nameKeys, int $limit
+	): array {
+		$page = $exactNames->firstPage( $query, $nameKeys, $limit, Client::SEARCH_TIMEOUT );
+		$hits = $page['hits'];
+		$response = $page['response'];
+		return [
+			'hits' => $hits,
+			'snippets' => $this->snippets( $text, array_column( $hits, 'id' ) ),
+			// The pages named like the query match it too, so they are among these.
+			'total' => max( (int)$response['totalHits'], count( $hits ) ),
+			'approximate' => false,
 		];
 	}
 

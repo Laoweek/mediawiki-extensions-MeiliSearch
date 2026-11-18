@@ -52,7 +52,7 @@ class Schema {
 			'typoTolerance' => [ 'disableOnNumbers' => true ],
 			'filterableAttributes' => [ [
 				// title_key also serves STARTS WITH, which needs only equality.
-				'attributePatterns' => [ 'id', 'namespace', 'category', 'name_keys', 'title_key' ],
+				'attributePatterns' => [ 'id', 'namespace', 'category', 'name_keys', 'name_loose_keys', 'title_key' ],
 				'features' => self::EQUALITY_FILTER,
 			] ],
 			'sortableAttributes' => [ 'touched', 'created' ],

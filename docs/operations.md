@@ -245,7 +245,7 @@ Each miss is one document in the `<prefix>_misses` index on the Meilisearch serv
 
 No user name, user ID, IP address, session or user agent is stored. The extension reads the user agent and the bot flag only to skip bot accounts and user agents containing `bot`, `crawl`, `spider` or `slurp`. The search text is stored as typed or in its title form, so it holds whatever readers type, and texts longer than 100 characters are not recorded.
 
-Sync deletes misses older than 90 days. Dismissing an entry on `Special:SearchMisses` deletes every recorded miss with that key.
+An entry leaves `Special:SearchMisses` as soon as Enter would find a page for it, so after someone creates the page or a redirect. Sync deletes misses older than 90 days. Dismissing an entry on `Special:SearchMisses` deletes every recorded miss with that key.
 
 | Right | Allows | Granted by default to |
 |---|---|---|

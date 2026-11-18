@@ -83,7 +83,10 @@ class SearchHooks implements SearchGetNearMatchHook, SearchResultProvideDescript
 		}
 		$this->lookedUp[$lookup] = true;
 
+		// The loose key can equal the key, as for text typed without accents, but the pages' loose
+		// keys differ from their keys.
 		$found = $this->findUniqueName( $key, $namespaces )
+			?? $this->findUniqueName( $this->languageProfile->looseKey( $text ), $namespaces, 'name_loose_keys' )
 			?? $this->findUniqueSection( $key, $this->languageProfile->codeKey( $text ), $namespaces );
 		if ( $found === null ) {
 			return true;
@@ -123,10 +126,11 @@ class SearchHooks implements SearchGetNearMatchHook, SearchResultProvideDescript
 	/**
 	 * @param string $key Folded name
 	 * @param int[] $namespaces
+	 * @param string $field `name_keys`, or `name_loose_keys` for a key without accents
 	 * @return Title|null The only existing page with this name key
 	 */
-	private function findUniqueName( string $key, array $namespaces ): ?Title {
-		$hits = $this->lookUp( $this->indexNames->pages(), Filter::equals( 'name_keys', $key ), $namespaces,
+	private function findUniqueName( string $key, array $namespaces, string $field = 'name_keys' ): ?Title {
+		$hits = $this->lookUp( $this->indexNames->pages(), Filter::equals( $field, $key ), $namespaces,
 			[ 'attributesToRetrieve' => [ 'namespace', 'title' ], 'limit' => 2 ] );
 		if ( $hits === null || count( $hits ) !== 1 ) {
 			return null;
