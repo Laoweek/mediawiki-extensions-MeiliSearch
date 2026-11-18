@@ -30,12 +30,24 @@ require_once "$IP/maintenance/Maintenance.php";
  */
 class Sync extends Maintenance {
 	private const BATCH_SIZE = 50;
+	/**
+	 * Pages whose documents go to Meilisearch in one task during a build. Each task costs time
+	 * that grows with the size of the index, so a build sends few large tasks.
+	 */
+	private const WRITE_BATCH_SIZE = 500;
+	/**
+	 * Memory that the documents of a write batch may take before they are sent anyway, so long
+	 * pages cannot exhaust the memory of the process.
+	 */
+	private const WRITE_BATCH_BYTES = 16 * 1024 * 1024;
 	private const MEMORY_LIMIT_MB = 512;
 	private const RECONCILE_INTERVAL = 3600;
 	private const MISSES_MAX_AGE_DAYS = 90;
 	private const TASK_TIMEOUT = 120.0;
 	private const ID_PAGE_SIZE = 10000;
 	private const DELETE_BATCH_SIZE = 500;
+	/** Seconds between saves of a build's progress. A killed run redoes at most this much work. */
+	private const PROGRESS_SAVE_INTERVAL = 10;
 	/** A build may fail this many pages, or 2% of them when that is more, and still be swapped in. */
 	private const MAX_FAILED_PAGES = 10;
 
@@ -201,6 +213,10 @@ class Sync extends Maintenance {
 	}
 
 	/**
+	 * Renders pages in small batches and sends their documents in large ones, rendering the
+	 * next pages while Meilisearch indexes the last ones it was sent. Progress counts pages
+	 * only once Meilisearch has processed them, and is saved every few seconds.
+	 *
 	 * @return bool Whether every page has been indexed
 	 */
 	private function build(): bool {
@@ -210,41 +226,107 @@ class Sync extends Maintenance {
 			'pages' => [ $this->indexNames->next( $this->indexNames->pages() ) ],
 			'sections' => [ $this->indexNames->next( $this->indexNames->sections() ) ],
 		];
+		$cursor = $this->state['building']['cursor'];
+		$unsent = null;
+		$pending = null;
+		$savedAt = microtime( true );
+		$memoryAfterSend = memory_get_usage();
+		$dbr = $this->getReplicaDB();
 		while ( true ) {
-			$building = $this->state['building'];
 			$stopReason = $this->stopReason();
 			if ( $stopReason !== null ) {
-				$this->output( "The build pauses after page {$building['cursor']}: $stopReason. " .
+				$this->settleBatch( $pending, false );
+				$this->settleBatch( $this->sendBatch( $unsent, $targets ), true );
+				$this->output( "The build pauses after page {$this->state['building']['cursor']}: $stopReason. " .
 					"The next run continues it.\n" );
 				return false;
 			}
-			$pageIds = array_map( 'intval', $this->getReplicaDB()->newSelectQueryBuilder()
+			$pageIds = array_map( 'intval', $dbr->newSelectQueryBuilder()
 				->select( 'page_id' )
 				->from( 'page' )
 				->where( [ 'page_is_redirect' => 0 ] )
-				->andWhere( $this->getReplicaDB()->expr( 'page_id', '>', $building['cursor'] ) )
+				->andWhere( $dbr->expr( 'page_id', '>', $cursor ) )
 				->orderBy( 'page_id' )
 				->limit( self::BATCH_SIZE )
 				->caller( __METHOD__ )
 				->fetchFieldValues() );
 			if ( !$pageIds ) {
+				$this->settleBatch( $pending, false );
+				$this->settleBatch( $this->sendBatch( $unsent, $targets ), true );
 				return true;
 			}
 
 			$batchStart = microtime( true );
-			$failed = $this->indexer->indexInto( $pageIds, $targets, self::TASK_TIMEOUT );
+			$unsent = self::mergeBatches( $unsent, $this->indexer->prepare( $pageIds ) + [ 'pageIds' => $pageIds ] );
+			$cursor = end( $pageIds );
+			if ( count( $unsent['pageIds'] ) >= self::WRITE_BATCH_SIZE
+				|| memory_get_usage() - $memoryAfterSend >= self::WRITE_BATCH_BYTES
+			) {
+				// The last batch first, so its progress is saved before Meilisearch has the next
+				// batch to index, which would delay the save.
+				$save = microtime( true ) - $savedAt >= self::PROGRESS_SAVE_INTERVAL;
+				$this->settleBatch( $pending, $save );
+				$savedAt = $save ? microtime( true ) : $savedAt;
+				$pending = $this->sendBatch( $unsent, $targets );
+				$unsent = null;
+				$memoryAfterSend = memory_get_usage();
+			}
 			$this->slowestBatch = max( $this->slowestBatch, microtime( true ) - $batchStart );
+		}
+	}
 
-			$building['cursor'] = end( $pageIds );
-			$building['done'] += count( $pageIds );
-			$building['failed'] = ( $building['failed'] ?? 0 ) + count( $failed );
+	/**
+	 * @param array|null $batch Documents and page IDs of prepared pages
+	 * @param array{pages: string[], sections: string[]} $targets
+	 * @return array|null The batch's tasks, failed pages and page IDs, null for no batch
+	 */
+	private function sendBatch( ?array $batch, array $targets ): ?array {
+		if ( $batch === null ) {
+			return null;
+		}
+		return [
+			'tasks' => $this->indexer->send( $batch, $targets ),
+			'failed' => $batch['failed'],
+			'pageIds' => $batch['pageIds'],
+		];
+	}
+
+	private static function mergeBatches( ?array $batch, array $more ): array {
+		if ( $batch === null ) {
+			return $more;
+		}
+		return [
+			'documents' => $batch['documents'] + $more['documents'],
+			'absent' => array_merge( $batch['absent'], $more['absent'] ),
+			'failed' => array_merge( $batch['failed'], $more['failed'] ),
+			'pageIds' => array_merge( $batch['pageIds'], $more['pageIds'] ),
+		];
+	}
+
+	/**
+	 * Waits for a batch's tasks, then counts the batch as done.
+	 *
+	 * @param array|null $batch Tasks, failed pages and page IDs of the batch, null for none
+	 * @param bool $save Whether to save the progress
+	 */
+	private function settleBatch( ?array $batch, bool $save ): void {
+		if ( $batch !== null ) {
+			$this->indexer->settle( $batch['tasks'], self::TASK_TIMEOUT );
+			$building = $this->state['building'];
+			$building['cursor'] = end( $batch['pageIds'] );
+			$building['done'] += count( $batch['pageIds'] );
+			$building['failed'] = ( $building['failed'] ?? 0 ) + count( $batch['failed'] );
 			$this->state['building'] = $building;
-			$this->indexState->save( $this->state );
 			$this->output( sprintf( "Indexed pages %d to %d, %d of about %d done (%d%%).%s\n",
-				$pageIds[0], $building['cursor'], $building['done'], $building['total'],
+				$batch['pageIds'][0], $building['cursor'], $building['done'], $building['total'],
 				min( 100, intdiv( 100 * $building['done'], max( 1, $building['total'] ) ) ),
-				$failed ? ' Could not index pages ' . implode( ', ', $failed ) . ', see the MeiliSearch log.' : ''
+				$batch['failed']
+					? ' Could not index pages ' . implode( ', ', $batch['failed'] ) . ', see the MeiliSearch log.'
+					: ''
 			) );
+		}
+		if ( $save ) {
+			$this->indexState->save( $this->state );
 		}
 	}
 

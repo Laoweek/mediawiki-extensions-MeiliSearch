@@ -96,6 +96,38 @@ class Indexer {
 	}
 
 	/**
+	 * Renders pages and builds their documents, reading from a replica.
+	 *
+	 * @param int[] $pageIds
+	 * @return array{documents: array, absent: int[], failed: int[]} See DocumentBuilder::build()
+	 */
+	public function prepare( array $pageIds ): array {
+		return $this->documentBuilder->build( $pageIds, [], $this->connectionProvider->getReplicaDatabase() );
+	}
+
+	/**
+	 * Sends documents that prepare() built to the given indexes without waiting for Meilisearch,
+	 * so the caller can render more pages while Meilisearch indexes these.
+	 *
+	 * @param array $built One result of prepare(), or several merged
+	 * @param array{pages: string[], sections: string[]} $targets
+	 * @return array[] The enqueued tasks
+	 */
+	public function send( array $built, array $targets ): array {
+		return $this->write( $built, $targets );
+	}
+
+	/**
+	 * Waits until Meilisearch has processed tasks that send() enqueued.
+	 *
+	 * @param array[] $tasks
+	 * @param float $timeout Seconds to wait for each task
+	 */
+	public function settle( array $tasks, float $timeout ): void {
+		$this->waitForAll( $tasks, $timeout );
+	}
+
+	/**
 	 * Renders pages and writes their documents to the given indexes, then waits for Meilisearch.
 	 *
 	 * @param int[] $pageIds
