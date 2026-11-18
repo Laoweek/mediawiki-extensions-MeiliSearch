@@ -6,7 +6,7 @@
 
 Engines: meili (the dev wiki as configured), database (the same wiki with searchengine=database),
 cirrus-live (the public wiki, which runs CirrusSearch, filtered to titles in the corpus) and
-cirrus-local (not available yet). Surfaces: fulltext (list=search as Special:Search runs it),
+cirrus-local (CirrusSearch on wiki-en's pages, dev/cirrus/, English only). Surfaces: fulltext (list=search as Special:Search runs it),
 completion (opensearch), completion-rest (REST search/title, local engines) and go (Enter).
 
 Writes dev/bench/results/<UTC time>-<label>.json and a Markdown summary next to it.
@@ -415,7 +415,7 @@ def refuse_fallback(engine: Engine, surface: str, query: str, outcome: Outcome |
     """Scores mean nothing when another backend answered."""
     if other_backend(engine, outcome):
         sys.exit(f"{engine.name} answered {surface} {query!r} with X-Search-Backend: {outcome.backend}, not "
-                 f"{expected}, so its scores would measure another search. Refusing to score it: wait until "
+                 f"{EXPECTED_BACKENDS[engine.name]}, so its scores would measure another search. Refusing to score it: wait until "
                  "the engine's index is ready, then run again.")
 
 

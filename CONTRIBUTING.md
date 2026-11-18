@@ -10,41 +10,53 @@ code changes, this page explains the layout and the checks.
 | --- | --- |
 | `extension.json`, `includes/`, `maintenance/`, `i18n/` | the extension as a wiki loads it |
 | `includes/Document/` | turns a page and its parser output into index documents |
-| `includes/Search/` | full-text search, query syntax, snippets, the circuit breaker |
+| `includes/Language/` | everything that depends on the content language: locale, name variants, pinyin, folded keys, stems |
+| `includes/Search/` | full-text search, exact names, stemmed names, query syntax, "Did you mean", snippets, the circuit breaker |
 | `includes/Hooks/` | indexing on edits, Enter (near match), descriptions, recorded misses |
 | `includes/Sync/` | Sync, which builds, swaps and repairs the indexes, and the check that queues it as a job |
+| `includes/Job/` | the Sync job and the job that updates one page's documents |
+| `includes/Misses/` | recording searches that found nothing and listing the most frequent ones |
+| `includes/Special/`, `includes/Api/` | `Special:SearchStatus`, `Special:SearchMisses` and `meta=meilisearchstatus` |
 | `maintenance/Sync.php` | runs Sync from cron or by hand |
 | `maintenance/EvaluateSearch.php` | scores search against a list of queries and expected pages |
 | `tests/e2e/` | the end-to-end test and its made-up English and Chinese wikis |
 | `scripts/lint.sh` | the static checks |
-| `dev/` | a local wiki with a real public corpus, a local CirrusSearch, and the benchmark that compares them, see `dev/README.md` |
+| `dev/` | local English and Chinese wikis built from public dumps, a local CirrusSearch, and the benchmark that compares the engines, see `dev/README.md` |
 | `docs/` | operations and internals |
 
 ## Ground rules
 
-- **Content agnostic.** Nothing in the code may assume a particular wiki, category, template or
-  language. A site-specific choice becomes a setting with a neutral default, and the fixtures in
-  `tests/e2e/fixtures/` stay made up.
+- **Content agnostic.** Nothing in the extension may assume a particular wiki, category, template
+  or language. A site-specific choice becomes a setting with a neutral default, and the fixtures in
+  `tests/e2e/fixtures/` stay made up. `dev/` is the exception: it measures the extension on real
+  Wikipedia data on purpose.
 - **Search never breaks the wiki.** Every Meilisearch call has a timeout, and a failure falls
   back to the database search or skips the feature. A change that adds a call keeps that
   property and the end-to-end test of the fallback passes.
 - **No manual steps for operators.** A change to what is indexed or how indexes are configured
   changes the schema hash (`includes/Schema.php`, or `DocumentBuilder::VERSION`), so Sync
   rebuilds and swaps the index by itself.
-- **Behaviour changes come with a test.** `tests/e2e/fixtures/<language>/cases.json` holds the
-  queries and the pages they must find. Add a case that fails before your change.
+- **Behaviour changes come with a test and docs.** `tests/e2e/fixtures/<language>/cases.json`
+  holds the queries and the pages they must find. Add a case that fails before your change, and
+  update the section of `README.md` or `docs/` that tells operators or editors about it.
+- **Both READMEs change together.** `README.zh-CN.md` is a translation of `README.md`.
+- **The README's key is tested.** `tests/e2e/run.sh` and `dev/corpus/load.sh` create the wiki's
+  Meilisearch key with the same actions as README.md, Install. Change all three together.
 
 ## Checks
 
-You need Docker, `curl` and `jq`. Each must pass before a pull request is merged.
+You need Docker, `curl`, `jq` and bash 4.4 or later first in your `PATH` (on macOS, the bash of
+Homebrew, because the system's 3.2 cannot run `tests/e2e/run.sh`). Each check must pass before a
+pull request is merged.
 
 | You changed | Run | Pass |
 | --- | --- | --- |
 | anything | `scripts/lint.sh` | ends `all lint checks passed` |
 | PHP, `extension.json`, `i18n/`, fixtures | `tests/e2e/run.sh en` and `tests/e2e/run.sh zh` | each ends `Summary (<language>): N passed, 0 failed` |
 
-`scripts/lint.sh` checks PHP syntax on PHP 8.1, `composer.json`, the MediaWiki coding standard
-(phpcs), that every message is documented in `qqq.json`, and the shell scripts.
+`scripts/lint.sh` checks PHP syntax on PHP 8.1, `composer.json`, `extension.json` against the
+MediaWiki 1.43 schema, the MediaWiki coding standard (phpcs), that every message is documented in
+`qqq.json`, and `scripts/lint.sh` and `tests/e2e/run.sh` with shellcheck.
 
 `tests/e2e/run.sh` installs a throwaway MediaWiki with SQLite and a throwaway Meilisearch,
 imports the fixture wiki, builds the index and checks every search surface over HTTP, including
@@ -52,9 +64,11 @@ live edits, deletions, recorded misses and the fallback while Meilisearch is sto
 `127.0.0.1:8080` and `127.0.0.1:7700`. When something else uses those ports, pick others with
 `E2E_MW_PORT` and `E2E_MEILI_PORT`, and to run beside another run from a separate checkout, also
 give its containers another name prefix with `E2E_NAME` (default `e2e`). Pick the images
-with `MEDIAWIKI_TEST_IMAGE` (default `mediawiki:1.43`) and `MEILISEARCH_TEST_IMAGE` (default
-`getmeili/meilisearch:v1.56`), for example
-`MEDIAWIKI_TEST_IMAGE=mediawiki:1.46 tests/e2e/run.sh zh`.
+with `MEDIAWIKI_TEST_IMAGE` (default `mediawiki:1.43`), `MEILISEARCH_TEST_IMAGE` (default
+`getmeili/meilisearch:v1.56`) and `COMPOSER_TEST_IMAGE` (default `composer:2`), for example
+`MEDIAWIKI_TEST_IMAGE=mediawiki:1.46 tests/e2e/run.sh zh`. The run installs the extension's
+dependencies with `composer update` in your checkout, so it leaves `vendor/` and `composer.lock`
+behind, both ignored by git.
 
 CI runs the lint and the end-to-end test for every supported MediaWiki release in both
 languages, plus one run against the newest Meilisearch release, on every pull request and

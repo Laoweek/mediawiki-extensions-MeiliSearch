@@ -13,7 +13,7 @@ Every password and key is a fixed development default and no secret: the wikis' 
 
 ## Load a wiki
 
-Needs Docker with Compose, curl, jq and uv, and the extension's `vendor/`, which `tests/e2e/run.sh` installs. Without it, Sync on the Chinese wiki fails on every page with a Chinese name. Run from the repository root.
+Needs Docker with Compose, curl, jq and uv, and the extension's dependencies in `vendor/`. `tests/e2e/run.sh` installs them, with `composer update --no-dev` for the PHP of the MediaWiki image (`install_composer_dependencies`). Without them, Sync on the Chinese wiki fails on every page with a Chinese name, and the English wiki builds without stemming and without a warning. Run from the repository root.
 
 ```sh
 dev/corpus/fetch.sh simplewiki
@@ -42,7 +42,7 @@ Loads of about this size took these times on a 6-CPU Docker VM that other work s
 | Render, 6 processes | 54 min | 109 min |
 | Sync, first build | 39 min | 65 min |
 
-Sync finds almost every render in the parser cache, but not those of module pages, which never get there. It waits for Meilisearch after each batch of 50 pages, so it slows down as the index grows.
+Sync finds almost every render in the parser cache, but not those of module pages, which never get there. It sends pages to Meilisearch in tasks of up to 500 pages and waits for each before it sends the next, and each task takes longer as the index grows. The build times above predate those larger tasks and a faster text extraction. In one measurement on the same shared machine, the English first build took 17 minutes with both, against 39 before.
 
 `select.py` finds the templates and modules that pages use with regular expressions, so a few are missing and some pages show "Script error". Modules that read Wikidata always fail, because the wikis have no Wikibase. `load.sh` prints the number of pages with script errors and the most used missing pages. So that the index holds what a real Wikipedia page shows, `LocalSettings.dev.php` leaves script errors and the names and alt texts of the missing files out of it.
 
@@ -57,7 +57,7 @@ curl -sD - -o /dev/null 'http://127.0.0.1:8090/api.php?action=query&list=search&
 
 On the database search, `list=search` without `srwhat=text` searches only titles, an old default of MediaWiki's API, so add it when comparing full text.
 
-`dev/mediawiki/LocalSettings.dev.php` sets this up, and has a marked place for CirrusSearch.
+`dev/mediawiki/LocalSettings.dev.php` sets this up. CirrusSearch runs in a wiki of its own, see the next section.
 
 ## CirrusSearch
 
@@ -86,20 +86,30 @@ The wikis load the extension from the repository root, read-only, so maintenance
 docker compose -f dev/compose.yaml exec -u www-data wiki-en php maintenance/run.php MeiliSearch:Sync
 ```
 
+Each wiki keeps its settings in `/var/www/data/LocalSettings.php`, in a Docker volume. Two lines are worth adding there by hand. `$wgCacheDirectory = '/var/cache/mediawiki';` keeps the localisation cache in files instead of the database, which makes requests faster. `$wgInvalidateCacheOnLocalSettingsChange = false;` keeps the cached renders valid when you edit the file, because otherwise every edit makes the next full Sync render every page again in one process. `dev/mediawiki/Dockerfile` creates the cache directory, so after a change to it rebuild the image with `docker compose -f dev/compose.yaml build`.
+
 To run the wikis on another checkout, such as a git worktree, set `MEILISEARCH_EXT_DIR` to its absolute path when you start them. The checkout needs `vendor/`, which `tests/e2e/run.sh` installs.
 
 ```sh
 MEILISEARCH_EXT_DIR=/path/to/worktree docker compose -f dev/compose.yaml up -d
 ```
 
-To measure two versions side by side, `dev/compose.next.yaml` adds `wiki-en-next` on `127.0.0.1:8093` and `wiki-zh-next` on `127.0.0.1:8094`. They run the checkout in `MEILISEARCH_NEXT_EXT_DIR` on the same databases, with their own Meilisearch indexes. Give each the LocalSettings.php of its wiki plus another `$wgMeiliSearchIndexPrefix`, `$wgMeiliSearchSyncJobs = false` and `$wgInvalidateCacheOnLocalSettingsChange = false`, so it reuses the cached renders, then run Sync in it until the index is ready.
+To measure two versions side by side, `dev/compose.next.yaml` adds `wiki-en-next` on `127.0.0.1:8093` and `wiki-zh-next` on `127.0.0.1:8094`. They run the checkout in `MEILISEARCH_NEXT_EXT_DIR`, which also needs `vendor/`, on the same databases, with their own Meilisearch indexes. Their settings volume starts empty, so set each up once:
+
+1. Start it, with both compose files and `MEILISEARCH_NEXT_EXT_DIR` set, as in the command below.
+2. Copy the `LocalSettings.php` of its wiki into its `/var/www/data/`, for example with `docker cp`, and create `/var/www/data/log` owned by `www-data`, where the dev settings log.
+3. Add `$wgServer = 'http://127.0.0.1:8093';` (8094 for zh), so links and Enter's redirects stay on that port, an index prefix of its own such as `$wgMeiliSearchIndexPrefix = 'next_en';`, `$wgMeiliSearchSyncJobs = false;`, `$wgInvalidateCacheOnLocalSettingsChange = false;`, so it reuses the cached renders, and `$wgCacheDirectory = '/var/cache/mediawiki';`. Do not start the prefix with `wiki_en_` or `wiki_zh_`, because `load.sh --reset` deletes every index with the wiki's prefix.
+4. Run Sync in it until `--status` shows the index ready.
 
 ```sh
 MEILISEARCH_NEXT_EXT_DIR=/path/to/worktree docker compose -f dev/compose.yaml -f dev/compose.next.yaml up -d wiki-en-next
+MEILISEARCH_NEXT_EXT_DIR=/path/to/worktree docker compose -f dev/compose.yaml -f dev/compose.next.yaml exec -u www-data wiki-en-next php maintenance/run.php MeiliSearch:Sync
 ```
+
+An edit reaches only the indexes of the wiki where it was made. The other wiki catches up only in its first Sync run at least an hour after its last reconcile, and nothing runs Sync in the dev wikis unless you run it or `runJobs`.
 
 Web requests run no jobs, so they do not slow down measured searches. After editing pages, run `maintenance/run.php runJobs` the same way as Sync above.
 
 ## Reset
 
-`dev/corpus/load.sh en --reset` deletes the wiki's database, settings and indexes, then loads it again, for example after a new selection. `docker compose -f dev/compose.yaml down -v` deletes the containers and all data of both wikis.
+`dev/corpus/load.sh en --reset` deletes the wiki's database, settings and indexes, then loads it again, for example after a new selection. `docker compose -f dev/compose.yaml down -v` deletes the containers and all data of both wikis. Add `-f dev/compose.next.yaml`, with `MEILISEARCH_NEXT_EXT_DIR` set, to delete the `-next` wikis too.

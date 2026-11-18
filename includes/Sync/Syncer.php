@@ -45,7 +45,7 @@ class Syncer {
 	private const ID_PAGE_SIZE = 10000;
 	private const DELETE_BATCH_SIZE = 500;
 	private const LINK_COUNT_BATCH_SIZE = 1000;
-	/** Seconds between saves of a build's progress. A killed run redoes at most this much work. */
+	/** Least seconds between saves of a build's progress, which is saved before a write batch is sent. */
 	private const PROGRESS_SAVE_INTERVAL = 10;
 	/** A build may fail this many pages, or 2% of them when that is more, and still be swapped in. */
 	private const MAX_FAILED_PAGES = 10;
