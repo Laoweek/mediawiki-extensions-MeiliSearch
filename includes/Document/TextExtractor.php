@@ -31,6 +31,17 @@ class TextExtractor {
 
 	private const SECTION_TEXT_LIMIT = 5000;
 
+	/**
+	 * Elements whose start and end separate words, the list of core's RemexStripTagHandler, so
+	 * the text equals what Sanitizer::stripAllTags() makes of the same HTML.
+	 */
+	private const BLOCK_ELEMENTS = [
+		'address', 'article', 'aside', 'blockquote', 'br', 'canvas', 'dd', 'div', 'dl', 'dt', 'fieldset',
+		'figcaption', 'figure', 'footer', 'form', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'header', 'hgroup', 'hr',
+		'li', 'main', 'nav', 'noscript', 'ol', 'output', 'p', 'pre', 'section', 'table', 'td', 'tfoot', 'th',
+		'tr', 'ul', 'video',
+	];
+
 	/** Placed before each section heading, survives tag stripping, and cannot occur in page text. */
 	private const MARKER = "\u{E000}meilisearch-section-%d\u{E000}";
 	private const MARKER_PATTERN = '/\s*\x{E000}meilisearch-section-(\d+)\x{E000}\s*/u';
@@ -72,20 +83,21 @@ class TextExtractor {
 
 		$document = self::parse( $html );
 		$xpath = new DOMXPath( $document );
+		self::separateBlocks( $document, $xpath );
 		$this->markSections( $document, $xpath, $anchorToSection );
 		self::removeAll( $xpath, $this->excludedQueries );
 		$auxiliaryElements = self::removeAll( $xpath, $this->auxiliaryQueries );
 
 		$auxiliaryText = [];
 		foreach ( $auxiliaryElements as $element ) {
-			$text = trim( preg_replace( self::MARKER_PATTERN, ' ', self::textOf( $document, $element ) ) );
+			$text = trim( preg_replace( self::MARKER_PATTERN, ' ', self::textOf( $element ) ) );
 			if ( $text !== '' ) {
 				$auxiliaryText[] = $text;
 			}
 		}
 
 		$body = $document->getElementsByTagName( 'body' )->item( 0 );
-		$parts = preg_split( self::MARKER_PATTERN, self::textOf( $document, $body ), -1, PREG_SPLIT_DELIM_CAPTURE );
+		$parts = preg_split( self::MARKER_PATTERN, self::textOf( $body ), -1, PREG_SPLIT_DELIM_CAPTURE );
 		$sections = [ [ 'n' => 0, 'heading' => '', 'anchor' => '', 'text' => trim( $parts[0] ) ] ];
 		for ( $i = 1; $i < count( $parts ); $i += 2 ) {
 			$n = (int)$parts[$i];
@@ -189,8 +201,31 @@ class TextExtractor {
 		return $document;
 	}
 
-	private static function textOf( DOMDocument $document, DOMNode $node ): string {
-		return Sanitizer::stripAllTags( $document->saveHTML( $node ) );
+	/**
+	 * Removes scripts and puts a space at the start and end of each block element, so that the
+	 * text content of any element separates words the way the page shows them.
+	 */
+	private static function separateBlocks( DOMDocument $document, DOMXPath $xpath ): void {
+		foreach ( iterator_to_array( $xpath->query( '//script' ) ) as $script ) {
+			$script->parentNode->removeChild( $script );
+		}
+		$blocks = $xpath->query( implode( '|', array_map(
+			static fn ( string $tag ) => "//$tag",
+			self::BLOCK_ELEMENTS
+		) ) );
+		foreach ( $blocks as $block ) {
+			$block->insertBefore( $document->createTextNode( ' ' ), $block->firstChild );
+			$block->appendChild( $document->createTextNode( ' ' ) );
+		}
+	}
+
+	/**
+	 * Text of a node after separateBlocks(), with runs of whitespace collapsed as
+	 * Sanitizer::stripAllTags() collapses them. Reading the DOM is many times faster than
+	 * serializing the node and tokenizing it again.
+	 */
+	private static function textOf( DOMNode $node ): string {
+		return trim( preg_replace( '/[ \r\n\t]+/', ' ', $node->textContent ) );
 	}
 
 	/**
