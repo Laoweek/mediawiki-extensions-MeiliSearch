@@ -6,11 +6,11 @@ The files in this directory and `dev/corpus/simplewiki/include.txt` are not unde
 
 The query sets in `en/` and `zh/`, and `dev/corpus/simplewiki/include.txt`, contain page titles, link texts and short phrases from the 2026-11-01 dumps of [Simple English Wikipedia](https://simple.wikipedia.org) and [Chinese Wikipedia](https://zh.wikipedia.org), written by Wikipedia contributors. They are licensed under the [Creative Commons Attribution-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-sa/4.0/).
 
-The texts were selected and sampled, and some were changed to make queries: lowercased, stripped of punctuation and accents, given a typo, cut to the start of a title, converted between traditional and simplified Chinese, or written in pinyin. `dev/bench/queries_en.py` and `dev/bench/queries_zh.py` make these changes.
+The texts were selected and sampled, and some were changed to make queries: lowercased, stripped of punctuation and accents, given a typo, shortened to a few words with common words and numbers left out, cut to two or three characters of a title, converted between traditional and simplified Chinese, or written in pinyin or its initials. `dev/bench/queries_en.py` and `dev/bench/queries_zh.py` make these changes.
 
 ## DBpedia-Entity v2
 
-`en/entity.tsv` contains the queries and relevance judgements of [DBpedia-Entity v2](https://github.com/iai-group/DBpedia-Entity), with the judged entities mapped to Simple English Wikipedia titles. The titles are Wikipedia text as above. The queries and judgements are under this license:
+`en/entity.tsv` contains 404 of the 467 queries of [DBpedia-Entity v2](https://github.com/iai-group/DBpedia-Entity) and their relevance judgements, with the judged entities mapped to Simple English Wikipedia titles. Queries and judgements whose entities have no Simple English Wikipedia article are left out. The titles are Wikipedia text as above. The queries and judgements are under this license:
 
 ```
 MIT License

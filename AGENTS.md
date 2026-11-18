@@ -24,8 +24,8 @@ and a fallback to the database search.
 
 ## Done means green
 
-Needs Docker, curl, jq and bash 4.4 or later (on macOS, Homebrew's bash). To run beside another
-e2e run, set `E2E_NAME`, `E2E_MW_PORT` and `E2E_MEILI_PORT`, and set `MEDIAWIKI_TEST_IMAGE`, such
+Needs Docker, curl, jq and bash 4.4 or later (on macOS, Homebrew's bash). To run beside an e2e
+run from another checkout, set `E2E_NAME`, `E2E_MW_PORT` and `E2E_MEILI_PORT`, and set `MEDIAWIKI_TEST_IMAGE`, such
 as `mediawiki:1.46`, to test another MediaWiki release.
 
 | You changed | Run | Pass |
