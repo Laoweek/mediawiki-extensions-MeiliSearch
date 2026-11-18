@@ -123,11 +123,12 @@ wiki 的 Web 服务器和运行维护脚本的主机要能通过 HTTP 访问 Mei
 | `$wgMeiliSearchCategoryRanks` | `[]` | 分类名（不带名字空间）到排名的映射，取值 0 到 9。页面取其分类中的最高排名，没有匹配的分类时为 1，消歧义页（Disambiguator 的 `__DISAMBIG__`）为 0 |
 | `$wgMeiliSearchDescriptionProperty` | `null` | 没有其他扩展提供描述时，在搜索建议和 REST 结果中作为页面描述显示的页面属性，例如 `description` |
 | `$wgMeiliSearchSettings` | `[]` | 页面索引的 Meilisearch 设置，例如 `synonyms` 或 `stopWords`。每个顶层键整体替换计算所得的同名值。提供摘要的章节索引保持计算所得的设置 |
+| `$wgMeiliSearchStemming` | `false` | 也找出名称中含查询词其他词形的页面，例如 `overdosing` 找到 "Overdose"。适用于加泰罗尼亚语、丹麦语、荷兰语、英语、芬兰语、法语、德语、意大利语、挪威语、葡萄牙语、罗马尼亚语、俄语、西班牙语和瑞典语。通过其他词形的命中，按原样词语同等命中的 70% 计 |
 | `$wgMeiliSearchFallback` | `true` | 保持数据库搜索索引为最新，并在 Meilisearch 不可用时使用它 |
 | `$wgMeiliSearchRecordMisses` | `true` | 记录无结果的搜索，供 `Special:SearchMisses` 使用 |
 | `$wgMeiliSearchSyncJobs` | `true` | Sync 有工作时从任务队列运行它，这样 wiki 不需要 cron 条目。搜索、编辑和状态页在每台 Web 服务器上最多每 10 秒检查一次是否有工作。设为 `false` 则只由 cron 运行 Sync |
 
-修改影响索引的设置（`ExcludeSelectors`、`CategoryRanks`、`Settings` 或内容语言）后，下一次 Sync 会在后台构建新索引，完成后换上。在此之前搜索继续使用旧索引。
+修改影响索引的设置（`ExcludeSelectors`、`CategoryRanks`、`Settings`、`Stemming` 或内容语言）后，下一次 Sync 会在后台构建新索引，完成后换上。在此之前搜索继续使用旧索引。
 
 一个有导航框、分类排名和同义词的 wiki 的示例：
 
@@ -139,7 +140,7 @@ $wgMeiliSearchSettings = [ 'synonyms' => [ '单车' => [ '自行车' ], '自行�
 
 ## 语言
 
-内容语言决定 Meilisearch 的 locale，所以中文、日文、韩文和泰文能正确分词，短字符串也不会被误判成别的语言。名称以语言族的所有变体建立索引（例如所有中文字形变体，`zh-cn` wiki 也一样），含汉字、假名或谚文的名称还会逐字索引，所以名称的任何一部分都能找到页面。中文 wiki 的每个名称都有拼音和拼音首字母。其他扩展可以通过 `MeiliSearchNameVariants` 钩子添加名称的其他形式，例如罗马字（见 [docs/how-it-works.md](docs/how-it-works.md)）。
+内容语言决定 Meilisearch 的 locale，所以中文、日文、韩文和泰文能正确分词，短字符串也不会被误判成别的语言。名称以语言族的所有变体建立索引（例如所有中文字形变体，`zh-cn` wiki 也一样），含汉字、假名或谚文的名称还会逐字索引，所以名称的任何一部分都能找到页面。中文 wiki 的每个名称都有拼音和拼音首字母。其他扩展可以通过 `MeiliSearchNameVariants` 钩子添加名称的其他形式，例如罗马字（见 [docs/how-it-works.md](docs/how-it-works.md)）。启用 `$wgMeiliSearchStemming` 后，Snowball 词干提取器支持的 14 种语言的 wiki 还能按词语的其他词形找到名称。
 
 界面消息有英文和简体中文。
 

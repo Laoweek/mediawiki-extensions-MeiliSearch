@@ -42,6 +42,10 @@
 			"value": [],
 			"description": "CSS selectors removed from page HTML before indexing, in addition to MediaWiki's own (.navigation-not-searchable, references, headings)."
 		},
+		"MeiliSearchStemming": {
+			"value": false,
+			"description": "Also find pages whose names hold the query's words in another form, such as \"Overdose\" for \"overdosing\". Only for languages with a Snowball stemmer: Catalan, Danish, Dutch, English, Finnish, French, German, Italian, Norwegian, Portuguese, Romanian, Russian, Spanish and Swedish."
+		},
 		"MeiliSearchCategoryRanks": {
 			"value": {},
 			"merge_strategy": "array_plus",

@@ -38,7 +38,7 @@ final class ExactNames {
 	 */
 	public function find( array $query, array $keys, float $timeout ): array {
 		$queries = $this->queries( $query, $keys );
-		return $queries ? $this->merge( $this->search( $queries, $timeout ) ) : [];
+		return $queries ? self::merge( $this->search( $queries, $timeout ) ) : [];
 	}
 
 	/**
@@ -58,7 +58,7 @@ final class ExactNames {
 		$main = [ 'indexUid' => $this->index, 'page' => 1, 'hitsPerPage' => $limit + self::LIMIT ] + $query;
 		$results = $this->search( array_merge( $this->queries( $query, $keys ), [ $main ] ), $timeout );
 		$response = array_pop( $results );
-		$exactHits = $this->merge( $results );
+		$exactHits = self::merge( $results );
 		$exactIds = array_flip( array_map( 'intval', array_column( $exactHits, 'id' ) ) );
 		$others = array_filter( $response['hits'], static fn ( array $hit ) => !isset( $exactIds[(int)$hit['id']] ) );
 		return [
@@ -69,9 +69,12 @@ final class ExactNames {
 	}
 
 	/**
-	 * @return array[] Multi-search queries for the pages with the key, then the loose key
+	 * @param array $query See find()
+	 * @param string[] $keys See find()
+	 * @return array[] Multi-search queries for the pages with the key, then the loose key. The
+	 *  loose key's query is optional for MultiSearch, see optional()
 	 */
-	private function queries( array $query, array $keys ): array {
+	public function queries( array $query, array $keys ): array {
 		[ $key, $looseKey ] = array_values( $keys ) + [ '', '' ];
 		if ( $key === '' ) {
 			return [];
@@ -93,38 +96,30 @@ final class ExactNames {
 	 * @throws MeiliSearchException
 	 */
 	private function search( array $queries, float $timeout ): array {
-		try {
-			return $this->client->multiSearch( [ 'queries' => $queries ], $timeout )['results'];
-		} catch ( MeiliSearchException $e ) {
-			// An index built before name_loose_keys existed rejects that filter until Sync has
-			// rebuilt it, so after an upgrade the exact key alone must do.
-			$looseAt = self::looseQueryAt( $queries );
-			if ( $looseAt === null || !str_starts_with( (string)$e->getMeiliCode(), 'invalid_' ) ) {
-				throw $e;
-			}
-			array_splice( $queries, $looseAt, 1 );
-			$results = $this->client->multiSearch( [ 'queries' => $queries ], $timeout )['results'];
-			array_splice( $results, $looseAt, 0, [ [ 'hits' => [] ] ] );
-			return $results;
-		}
+		return ( new MultiSearch( $this->client ) )->run( $queries, self::optional( $queries ), $timeout );
 	}
 
-	private static function looseQueryAt( array $queries ): ?int {
+	/**
+	 * @param array[] $queries Multi-search queries that start with those of queries()
+	 * @return int[] Positions of the queries that an index built before name_loose_keys existed
+	 *  rejects
+	 */
+	public static function optional( array $queries ): array {
 		foreach ( $queries as $i => $query ) {
 			foreach ( (array)( $query['filter'] ?? [] ) as $filter ) {
-				if ( str_starts_with( (string)$filter, 'name_loose_keys' ) ) {
-					return $i;
+				if ( is_string( $filter ) && str_starts_with( $filter, 'name_loose_keys' ) ) {
+					return [ $i ];
 				}
 			}
 		}
-		return null;
+		return [];
 	}
 
 	/**
 	 * @param array[] $results Results of queries(), the key's first
 	 * @return array[] At most LIMIT distinct hits, in order
 	 */
-	private function merge( array $results ): array {
+	public static function merge( array $results ): array {
 		$hits = [];
 		foreach ( $results as $result ) {
 			foreach ( $result['hits'] as $hit ) {

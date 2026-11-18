@@ -35,6 +35,7 @@
 		{ "id": "F12", "about": "a last word missing a letter is corrected to the whole word, not its matched start", "query": "brindlewod", "first": "Brindlewood Library", "suggestion": "brindlewood" },
 		{ "id": "F13", "about": "a typo in a word of four letters", "query": "lumn harbor", "first": "Lumen Harbor", "suggestion": "lumen harbor" },
 		{ "id": "F14", "about": "the page named with the typed accents before a more linked page named without them", "query": "Lumière Hall", "first": "Lumière Hall" },
+		{ "id": "F15", "about": "the words of a title in other forms, with stemming", "query": "gilded workshops", "first": "Gilding Workshop" },
 		{ "id": "K12", "about": "Did you mean keeps the keywords", "query": "quorvexil brindlewood hastemplate:\"Lumen Harbor navigation\"", "suggestion": "Brindlewood Library hastemplate:\"Lumen Harbor navigation\"" }
 	],
 	"prefix": { "id": "F7", "query": "coastal prefix:Copper", "plain_query": "coastal", "prefix": "Copper" },
@@ -59,7 +60,7 @@
 	"delete": { "title": "Tidewater Ferry", "word": "barnaclewort" },
 	"miss": "xylophonequasar",
 	"miss_resolved": { "query": "brine loft", "title": "Brïne Loft" },
-	"index_from_before": { "query": "gull rock", "first": "Keeper's Cottage" },
+	"index_from_before": { "query": "gull rock", "first": "Keeper's Cottage", "stems_query": "gilded workshops" },
 	"link_counts": { "id": "L1", "query": "Saltmarsh", "target": "Saltmarsh Garden", "linking_pages": [ "Estuary walk", "Toll road" ] },
 	"fallback": { "query": "vellumark", "title": "Brindlewood Library" },
 	"evaluate": [ "completion:0.65", "fulltext:0.8", "go:0.6" ]

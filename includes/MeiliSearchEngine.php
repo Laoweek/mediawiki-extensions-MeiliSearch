@@ -58,6 +58,7 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 	private LanguageProfile $languageProfile;
 	private Breaker $breaker;
 	private SyncTrigger $syncTrigger;
+	private Schema $schema;
 	private Config $config;
 	private Language $contentLanguage;
 	private LinkBatchFactory $linkBatchFactory;
@@ -75,6 +76,7 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		$this->indexNames = $services->getService( 'MeiliSearch.IndexNames' );
 		$this->indexState = $services->getService( 'MeiliSearch.IndexState' );
 		$this->languageProfile = $services->getService( 'MeiliSearch.LanguageProfile' );
+		$this->schema = $services->getService( 'MeiliSearch.Schema' );
 		$this->breaker = $services->getService( 'MeiliSearch.Breaker' );
 		$this->syncTrigger = $services->getService( 'MeiliSearch.SyncTrigger' );
 		$this->config = $services->getMainConfig();
@@ -192,7 +194,8 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 
 		$parsed = ( new QueryParser() )->parse( $query );
 		$filters = $this->filters( $parsed, $namespaces );
-		$searcher = new FullTextSearcher( $this->client, $this->indexNames, $this->languageProfile->locale() );
+		$searcher = new FullTextSearcher( $this->client, $this->indexNames, $this->languageProfile->locale(),
+			$this->schema->defaultSearchOn() );
 		$found = $this->find( $searcher, $parsed, $filters );
 
 		$resultSet = new SearchResultSet(
@@ -253,7 +256,7 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		$sort = self::SORTS[$this->getSort()] ?? null;
 		if ( $sort === null ) {
 			return $searcher->search( $parsed->text, $filters, $searchOn, $this->offset, $this->limit, [],
-				$this->nameKeys( $parsed->text ) );
+				$this->nameKeys( $parsed->text ), $searchOn === null ? $this->stems( $parsed->text ) : [] );
 		}
 
 		[ $field, $descending ] = $sort;
@@ -497,6 +500,19 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			return [];
 		}
 		return [ $this->languageProfile->foldKey( $text ), $this->languageProfile->looseKey( $text ) ];
+	}
+
+	/**
+	 * @return string[] The stems of the query's words for StemmedNames, or none when the wiki does
+	 *  not stem names, the query has phrases or exclusions, or no word has another stem
+	 */
+	private function stems( string $text ): array {
+		if ( !$this->languageProfile->stemsNames() || preg_match( QueryParser::PHRASE_OR_EXCLUSION, $text ) ) {
+			return [];
+		}
+		$words = $this->languageProfile->words( $text );
+		$stems = $this->languageProfile->stems( $words );
+		return $stems === $words ? [] : $stems;
 	}
 
 	/**

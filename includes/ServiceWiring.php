@@ -88,7 +88,8 @@ return [
 			$contentLanguage,
 			$hasOwnVariants || !$parentLanguage ? $contentLanguage : $parentLanguage,
 			$converterFactory,
-			$services->getHookContainer()
+			$services->getHookContainer(),
+			$services->getMainConfig()->get( 'MeiliSearchStemming' )
 		);
 	},
 

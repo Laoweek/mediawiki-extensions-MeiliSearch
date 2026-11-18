@@ -123,11 +123,12 @@ Until the first build finishes, searches use the database search. `Special:Searc
 | `$wgMeiliSearchCategoryRanks` | `[]` | Category name (without namespace) to rank, 0 to 9. A page takes its highest rank, 1 when no category matches, and 0 when it is a disambiguation page (Disambiguator's `__DISAMBIG__`) |
 | `$wgMeiliSearchDescriptionProperty` | `null` | Page property shown as the description in suggestions and REST results when no other extension provides one, for example `description` |
 | `$wgMeiliSearchSettings` | `[]` | Meilisearch settings for the pages index, for example `synonyms` or `stopWords`. Each top-level key replaces the computed value of that key. The sections index, which supplies snippets, keeps its computed settings |
+| `$wgMeiliSearchStemming` | `false` | Also find pages whose names hold the query's words in another form, so `overdosing` finds "Overdose". For Catalan, Danish, Dutch, English, Finnish, French, German, Italian, Norwegian, Portuguese, Romanian, Russian, Spanish and Swedish. A match through another form counts 70% of the same match by the words as written |
 | `$wgMeiliSearchFallback` | `true` | Keep the database search index current and use it while Meilisearch is unavailable |
 | `$wgMeiliSearchRecordMisses` | `true` | Record searches that found nothing, for `Special:SearchMisses` |
 | `$wgMeiliSearchSyncJobs` | `true` | Run Sync from the job queue when it has work, so the wiki needs no cron entry. Searches, edits and the status page check for work at most every 10 seconds per web server. Set it to `false` to leave Sync to cron |
 
-Changing a setting that affects the index (`ExcludeSelectors`, `CategoryRanks`, `Settings` or the content language) makes the next Sync run build a new index in the background and swap it in when done. Searches keep using the old index until then.
+Changing a setting that affects the index (`ExcludeSelectors`, `CategoryRanks`, `Settings`, `Stemming` or the content language) makes the next Sync run build a new index in the background and swap it in when done. Searches keep using the old index until then.
 
 An example for a wiki with navigation boxes, ranked categories and a synonym:
 
@@ -139,7 +140,7 @@ $wgMeiliSearchSettings = [ 'synonyms' => [ 'nyc' => [ 'new york' ] ] ];
 
 ## Languages
 
-The content language sets the Meilisearch locale, so Chinese, Japanese, Korean and Thai text is segmented correctly and short strings are never guessed as the wrong language. Names are indexed in every variant of the language family (for example all Chinese script variants, also on a `zh-cn` wiki), and names with Chinese characters, kana or Hangul are also indexed character by character, so any part of a name finds the page. Chinese wikis get pinyin and pinyin initials for every name. Other extensions can add name forms, such as romanizations, with the `MeiliSearchNameVariants` hook ([docs/how-it-works.md](docs/how-it-works.md)).
+The content language sets the Meilisearch locale, so Chinese, Japanese, Korean and Thai text is segmented correctly and short strings are never guessed as the wrong language. Names are indexed in every variant of the language family (for example all Chinese script variants, also on a `zh-cn` wiki), and names with Chinese characters, kana or Hangul are also indexed character by character, so any part of a name finds the page. Chinese wikis get pinyin and pinyin initials for every name. Other extensions can add name forms, such as romanizations, with the `MeiliSearchNameVariants` hook ([docs/how-it-works.md](docs/how-it-works.md)). With `$wgMeiliSearchStemming`, wikis in the 14 languages of the Snowball stemmers also find names by other forms of their words.
 
 Interface messages are available in English and simplified Chinese.
 

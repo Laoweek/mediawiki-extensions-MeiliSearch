@@ -6,6 +6,7 @@ use Composer\InstalledVersions;
 use MediaWiki\Config\Config;
 use MediaWiki\Extension\MeiliSearch\Document\DocumentBuilder;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
+use MediaWiki\Extension\MeiliSearch\Search\StemmedNames;
 use MediaWiki\HookContainer\HookContainer;
 use MediaWiki\MainConfigNames;
 
@@ -48,10 +49,14 @@ class Schema {
 
 	public function pageSettings(): array {
 		$settings = [
-			// Names first: a match in an earlier attribute ranks higher (attributeRank).
-			'searchableAttributes' => array_merge( self::NAME_ATTRIBUTES, [
-				'defaultsort', 'heading', 'opening_text', 'category', 'text', 'auxiliary_text', 'file_text',
-			] ),
+			// Names first: a match in an earlier attribute ranks higher (attributeRank). Stems come
+			// before them, so a stemmed match scores like a title match, and only the stemmed
+			// query searches them (defaultSearchOn()).
+			'searchableAttributes' => array_merge(
+				$this->languageProfile->stemsNames() ? [ StemmedNames::ATTRIBUTE ] : [],
+				self::NAME_ATTRIBUTES,
+				[ 'defaultsort', 'heading', 'opening_text', 'category', 'text', 'auxiliary_text', 'file_text' ]
+			),
 			'displayedAttributes' => [
 				'id', 'namespace', 'title', 'display_title', 'redirects', 'touched', 'created', 'bytes', 'words',
 				'category', 'links',
@@ -75,6 +80,18 @@ class Schema {
 			'pagination' => [ 'maxTotalHits' => 1000 ],
 		] + $this->localizedAttributes();
 		return array_replace( $settings, $this->config->get( 'MeiliSearchSettings' ) );
+	}
+
+	/**
+	 * @return string[]|null The attributes a search of the pages index covers when it names
+	 *  none, or null for all searchable ones. With stems, all but the stems
+	 */
+	public function defaultSearchOn(): ?array {
+		if ( !$this->languageProfile->stemsNames() ) {
+			return null;
+		}
+		$searchable = $this->pageSettings()['searchableAttributes'];
+		return array_values( array_diff( $searchable, [ StemmedNames::ATTRIBUTE ] ) );
 	}
 
 	public function sectionSettings(): array {
@@ -110,6 +127,7 @@ class Schema {
 			$this->ignoredHeadings(),
 			implode( '.', array_slice( explode( '.', MW_VERSION ), 0, 2 ) ),
 			$this->pinyinVersion(),
+			$this->languageProfile->stemsNames() ? InstalledVersions::getVersion( 'wamania/php-stemmer' ) : null,
 		];
 		return substr( sha1( json_encode( $inputs, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR ) ), 0, 12 );
 	}

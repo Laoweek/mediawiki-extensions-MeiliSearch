@@ -6,6 +6,7 @@ use MediaWiki\Config\Config;
 use MediaWiki\Content\WikitextContentHandler;
 use MediaWiki\Content\WikiTextStructure;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
+use MediaWiki\Extension\MeiliSearch\Search\StemmedNames;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Parser\ParserOutputLinkTypes;
@@ -148,7 +149,7 @@ class DocumentBuilder {
 			'title' => $title->getText(),
 			'title_key' => mb_strtolower( $title->getPrefixedText() ),
 			'redirects' => $redirects,
-		] + $this->nameFields( $names ) + [
+		] + $this->nameFields( $names ) + $this->nameStems( $names ) + [
 			'heading' => $extracted->headings,
 			'opening_text' => $extracted->openingText,
 			'text' => $extracted->text,
@@ -246,6 +247,18 @@ class DocumentBuilder {
 		$fields['name_keys'] = array_values( array_diff( array_unique( $keys ), [ '' ] ) );
 		$fields['name_loose_keys'] = array_values( array_diff( array_unique( $looseKeys ), [ '' ] ) );
 		return $fields;
+	}
+
+	/**
+	 * @param string[] $names Title, display title and redirects
+	 * @return array<string,string> The stems of their words, when the wiki stems names
+	 */
+	private function nameStems( array $names ): array {
+		if ( !$this->languageProfile->stemsNames() ) {
+			return [];
+		}
+		$words = $this->languageProfile->words( implode( ' ', $names ) );
+		return [ StemmedNames::ATTRIBUTE => implode( ' ', $this->languageProfile->stems( $words ) ) ];
 	}
 
 	/**

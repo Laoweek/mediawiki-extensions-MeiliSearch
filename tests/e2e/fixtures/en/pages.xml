@@ -477,6 +477,19 @@ Navigation box for places in Lumen Harbor. Add it to the end of a page about a p
     </revision>
   </page>
   <page>
+    <title>Gilding Workshop</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-26T10:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Gilding Workshop''' is where the picture frames of the reading rooms get their gold leaf.</text>
+    </revision>
+  </page>
+  <page>
     <title>Lumière Hall</title>
     <ns>0</ns>
     <revision>
