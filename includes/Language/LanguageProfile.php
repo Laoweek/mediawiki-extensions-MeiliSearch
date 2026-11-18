@@ -72,6 +72,10 @@ class LanguageProfile {
 	}
 
 	private function stemmerFor( string $languageCode ): ?Stemmer {
+		// A wiki updated without `composer update` lacks the library. Without stems it still works.
+		if ( !class_exists( StemmerFactory::class ) ) {
+			return null;
+		}
 		$base = strtolower( explode( '-', $languageCode )[0] );
 		try {
 			return StemmerFactory::create( self::STEMMER_CODES[$base] ?? $base );
