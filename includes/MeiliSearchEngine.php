@@ -8,6 +8,7 @@ use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
 use MediaWiki\Extension\MeiliSearch\Search\Backend;
 use MediaWiki\Extension\MeiliSearch\Search\Breaker;
+use MediaWiki\Extension\MeiliSearch\Search\Correction;
 use MediaWiki\Extension\MeiliSearch\Search\ExactNames;
 use MediaWiki\Extension\MeiliSearch\Search\Filter;
 use MediaWiki\Extension\MeiliSearch\Search\FullTextSearcher;
@@ -41,6 +42,9 @@ use Wikimedia\ObjectFactory\ObjectFactory;
  */
 class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 	/** Sort name => [ document field, descending ] */
+	/** Results whose matched words may correct a misspelled query. */
+	private const CORRECTION_HITS = 3;
+
 	private const SORTS = [
 		'last_edit_desc' => [ 'touched', true ],
 		'last_edit_asc' => [ 'touched', false ],
@@ -198,10 +202,46 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			$parsed->hasSyntax,
 			$found['approximate']
 		);
-		if ( $found['total'] > 0 || !$suggest ) {
+		if ( !$suggest ) {
+			return $resultSet;
+		}
+		if ( $found['total'] > 0 ) {
+			if ( $found['typos'] > 0 && $this->offset === 0 ) {
+				$this->addCorrection( $resultSet, $parsed, $found, $namespacePrefix );
+			}
 			return $resultSet;
 		}
 		return $this->addSuggestion( $resultSet, $searcher, $parsed, $filters, $namespacePrefix );
+	}
+
+	/**
+	 * Offers the query with its misspelled words corrected, when the best results matched only
+	 * through typo tolerance. The corrections are the words the best results matched.
+	 *
+	 * @param SearchResultSet $resultSet
+	 * @param ParsedQuery $parsed
+	 * @param array{hits: array[], snippets: array<int,array>} $found
+	 * @param string $namespacePrefix
+	 */
+	private function addCorrection(
+		SearchResultSet $resultSet, ParsedQuery $parsed, array $found, string $namespacePrefix
+	): void {
+		$formatted = [];
+		foreach ( array_slice( $found['hits'], 0, self::CORRECTION_HITS ) as $hit ) {
+			foreach ( [ 'title', 'display_title', 'redirects', 'category' ] as $field ) {
+				$formatted = array_merge( $formatted, (array)( $hit['_formatted'][$field] ?? [] ) );
+			}
+			$snippet = $found['snippets'][(int)$hit['id']] ?? null;
+			if ( $snippet ) {
+				$formatted[] = $snippet['heading'];
+				$formatted[] = $snippet['text'];
+			}
+		}
+		$corrected = Correction::correct( $parsed->text, $formatted );
+		if ( $corrected !== null ) {
+			$resultSet->setSuggestion(
+				$namespacePrefix . implode( ' ', array_merge( [ $corrected ], $parsed->filterKeywords ) ) );
+		}
 	}
 
 	/**

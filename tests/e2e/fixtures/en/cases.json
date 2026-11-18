@@ -20,6 +20,9 @@
 		{ "id": "F6", "about": "title, redirects and text all match", "query": "library", "contains": [ "Brindlewood Library" ] },
 		{ "id": "F9", "about": "the more linked of two equally good matches comes first", "query": "saltmarsh", "first": "Saltmarsh Gate" },
 		{ "id": "F10", "about": "the page with a redirect named like the query before a title that starts with it", "query": "gull rock", "first": "Keeper's Cottage", "redirect": "Gull Rock" },
+		{ "id": "F11", "about": "a misspelled query that still finds the page offers the corrected words", "query": "brindlewod library", "first": "Brindlewood Library", "suggestion": "brindlewood library" },
+		{ "id": "F12", "about": "a last word missing a letter is corrected to the whole word, not its matched start", "query": "brindlewod", "first": "Brindlewood Library", "suggestion": "brindlewood" },
+		{ "id": "F13", "about": "a typo in a word of four letters", "query": "lumn harbor", "first": "Lumen Harbor", "suggestion": "lumen harbor" },
 		{ "id": "F14", "about": "the page named with the typed accents before a more linked page named without them", "query": "Lumière Hall", "first": "Lumière Hall" }
 	],
 	"prefix": { "id": "F7", "query": "coastal prefix:Copper", "plain_query": "coastal", "prefix": "Copper" },

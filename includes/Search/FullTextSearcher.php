@@ -49,7 +49,8 @@ class FullTextSearcher {
 	 * @param string[] $sort Meilisearch sort, strict only without query text
 	 * @param string[] $nameKeys Folded keys of the query text: pages with a name of one of these
 	 *  keys come first. None to rank all pages by relevance alone
-	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool}
+	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool, typos: int}
+	 *  Typos is the number of typos the best match needed, 0 when a name matched exactly
 	 * @throws MeiliSearchException
 	 */
 	public function search(
@@ -60,6 +61,7 @@ class FullTextSearcher {
 		if ( $sort ) {
 			$query['sort'] = $sort;
 		}
+		$query['showRankingScoreDetails'] = true;
 		$exactNames = new ExactNames( $this->client, $this->indexNames->pages() );
 		if ( $offset === 0 && $limit > 0 && ( $nameKeys[0] ?? '' ) !== '' ) {
 			return $this->firstPage( $exactNames, $text, $query, $nameKeys, $limit );
@@ -86,13 +88,14 @@ class FullTextSearcher {
 			'snippets' => $this->snippets( $text, array_column( $hits, 'id' ) ),
 			'total' => count( $exactHits ) + (int)( $response['totalHits'] ?? $response['estimatedTotalHits'] ),
 			'approximate' => !isset( $response['totalHits'] ),
+			'typos' => $exactHits ? 0 : (int)( $response['hits'][0]['_rankingScoreDetails']['typo']['typoCount'] ?? 0 ),
 		];
 	}
 
 	/**
 	 * The first page in one request to the pages index, see ExactNames::firstPage().
 	 *
-	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool}
+	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool, typos: int}
 	 * @throws MeiliSearchException
 	 */
 	private function firstPage(
@@ -101,12 +104,14 @@ class FullTextSearcher {
 		$page = $exactNames->firstPage( $query, $nameKeys, $limit, Client::SEARCH_TIMEOUT );
 		$hits = $page['hits'];
 		$response = $page['response'];
+		$bestMatch = $response['hits'][0] ?? [];
 		return [
 			'hits' => $hits,
 			'snippets' => $this->snippets( $text, array_column( $hits, 'id' ) ),
 			// The pages named like the query match it too, so they are among these.
 			'total' => max( (int)$response['totalHits'], count( $hits ) ),
 			'approximate' => false,
+			'typos' => $page['exact'] ? 0 : (int)( $bestMatch['_rankingScoreDetails']['typo']['typoCount'] ?? 0 ),
 		];
 	}
 
@@ -146,6 +151,7 @@ class FullTextSearcher {
 			'snippets' => [],
 			'total' => min( (int)$response['totalHits'], self::MAX_SORTED_HITS ),
 			'approximate' => false,
+			'typos' => 0,
 		];
 		if ( !$ids ) {
 			return $result;

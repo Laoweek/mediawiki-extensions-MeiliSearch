@@ -76,7 +76,7 @@ final class ExactNames {
 		if ( $key === '' ) {
 			return [];
 		}
-		unset( $query['page'], $query['hitsPerPage'], $query['offset'] );
+		unset( $query['page'], $query['hitsPerPage'], $query['offset'], $query['showRankingScoreDetails'] );
 		$query['attributesToSearchOn'] = Schema::NAME_ATTRIBUTES;
 		$query['limit'] = self::LIMIT;
 		$queries = [ $this->filtered( $query, Filter::equals( 'name_keys', $key ) ) ];

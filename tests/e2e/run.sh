@@ -496,13 +496,14 @@ check_completion_redirect() {
 }
 
 check_fulltext() {
-  local item=$1 srwhat=$2 id about query first section highlight redirect title label
+  local item=$1 srwhat=$2 id about query first section highlight redirect suggestion title label
   id=$(field "$item" id)
   about=$(field "$item" about)
   query=$(field "$item" query)
   section=$(field "$item" section)
   highlight=$(field "$item" highlight)
   redirect=$(field "$item" redirect)
+  suggestion=$(field "$item" suggestion)
   local params=(action=query list=search "srsearch=$query" srlimit=20 "srprop=$SRPROP")
   label="$id list=search"
   if [[ -n $srwhat ]]; then
@@ -538,6 +539,10 @@ check_fulltext() {
   if [[ -n $redirect ]] && ! jq -e --arg redirect "$(canonical "$redirect")" \
     '.query.search[0].redirecttitle == $redirect' "$BODY" >/dev/null; then
     problem "redirecttitle '$(jq -r '.query.search[0].redirecttitle // "none"' "$BODY")', expected '$redirect'"
+  fi
+  if [[ -n $suggestion ]] && ! jq -e --arg suggestion "$suggestion" \
+    '.query.searchinfo.suggestion == $suggestion' "$BODY" >/dev/null; then
+    problem "suggestion '$(jq -r '.query.searchinfo.suggestion // "none"' "$BODY")', expected '$suggestion'"
   fi
   while IFS= read -r title; do
     if ! jq -e --arg title "$(canonical "$title")" '[.query.search[].title] | index($title) != null' "$BODY" >/dev/null; then

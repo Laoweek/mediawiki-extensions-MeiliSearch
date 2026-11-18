@@ -127,7 +127,7 @@ The extension then drops hits whose title now belongs to another page ID or that
 
 The sorts `last_edit_desc`, `last_edit_asc`, `create_timestamp_desc` and `create_timestamp_asc` order by `touched` and `created`. Without query text Meilisearch sorts. With query text the extension fetches the 1,000 best matches, sorts them by the timestamp itself, then fetches the result page and its snippets.
 
-When a full-text search finds nothing, "Did you mean" searches only the name attributes with Meilisearch's `frequency` matching strategy, so not every query word has to match. The suggestion is the best page name, or the redirect when it matched better, and is not offered when it folds to the same key as the query. When the caller sets the `rewrite` search feature, as Special:Search does, the extension runs the suggestion and shows its results if it finds any.
+When the best result of a full-text search matched only through typo tolerance, "Did you mean" offers the query with each misspelled word replaced by the closest word that the best three results matched, within the typos Meilisearch allows for the word, so `brindlewod library` suggests `brindlewood library`. A query word that is the start of a matched word counts as a prefix match, not a typo. When a full-text search finds nothing, "Did you mean" searches only the name attributes with Meilisearch's `frequency` matching strategy, so not every query word has to match. The suggestion is the best page name, or the redirect when it matched better, and is not offered when it folds to the same key as the query. When the caller sets the `rewrite` search feature, as Special:Search does, the extension runs the suggestion and shows its results if it finds any.
 
 ## Completion and Enter
 
