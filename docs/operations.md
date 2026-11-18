@@ -76,9 +76,9 @@ Searches keep using the active indexes for the whole build. On a wiki without co
 
 ### Hourly reconcile
 
-At most once an hour, when the indexes are ready and no build runs, Sync compares the pages index with the wiki. It reads the page ID and stored revision time of every document and the latest revision time of every non-redirect page. It deletes the documents of pages that are gone or became redirects, then indexes pages that are missing or whose latest revision is newer than their document, in batches of 50 within the budget.
+At most once an hour, when the indexes are ready and no build runs, Sync compares the pages index with the wiki. It reads the page ID and stored revision time of every document and the latest revision time of every non-redirect page. It deletes the documents of pages that are gone or became redirects, updates the link count of every other document whose count changed, then indexes pages that are missing or whose latest revision is newer than their document, in batches of 50 within the budget.
 
-Reconcile repairs edits, new pages and deletions whose live update was lost. It does not notice changes that create no revision of the indexed page, such as an edited template or a new redirect to it. A reconcile that pauses for the budget starts its comparison again on the next run.
+Reconcile repairs edits, new pages and deletions whose live update was lost. Apart from link counts, it does not notice changes that create no revision of the indexed page, such as an edited template or a new redirect to it. A reconcile that pauses for the budget starts its comparison again on the next run.
 
 ### Failed-build guard
 

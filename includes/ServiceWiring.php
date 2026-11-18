@@ -2,6 +2,7 @@
 
 use MediaWiki\Extension\MeiliSearch\Client;
 use MediaWiki\Extension\MeiliSearch\Document\DocumentBuilder;
+use MediaWiki\Extension\MeiliSearch\Document\IncomingLinks;
 use MediaWiki\Extension\MeiliSearch\Indexer;
 use MediaWiki\Extension\MeiliSearch\IndexNames;
 use MediaWiki\Extension\MeiliSearch\IndexState;
@@ -34,8 +35,13 @@ return [
 			$services->getWikiPageFactory(),
 			$services->getRepoGroup(),
 			$services->getSearchEngineFactory(),
+			$services->get( 'MeiliSearch.IncomingLinks' ),
 			LoggerFactory::getInstance( 'MeiliSearch' )
 		);
+	},
+
+	'MeiliSearch.IncomingLinks' => static function ( MediaWikiServices $services ): IncomingLinks {
+		return new IncomingLinks( $services->getLinksMigration() );
 	},
 
 	'MeiliSearch.Indexer' => static function ( MediaWikiServices $services ): Indexer {
@@ -43,6 +49,7 @@ return [
 			$services->get( 'MeiliSearch.Client' ),
 			$services->get( 'MeiliSearch.IndexState' ),
 			$services->get( 'MeiliSearch.DocumentBuilder' ),
+			$services->get( 'MeiliSearch.IncomingLinks' ),
 			$services->getConnectionProvider(),
 			$services->getJobQueueGroup(),
 			LoggerFactory::getInstance( 'MeiliSearch' )

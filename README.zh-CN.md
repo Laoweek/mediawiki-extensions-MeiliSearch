@@ -16,7 +16,7 @@
 | 搜索语法 | `"精确短语"`、`-排除`、`intitle:`、`incategory:`（可重复）、`prefix:`、`Help:` 这样的名字空间前缀，以及 `all:` |
 | API | `list=search`（支持除 `title` 以外的所有 `srwhat` 值）、`opensearch`、`list=prefixsearch`，以及 REST 接口 `search/title` 和 `search/page` |
 
-排序时，名称命中排在最前，然后依次是章节标题、首段、分类、正文，以及表格和图片说明这类辅助文字。命中程度相同时，属于排名更高分类的页面靠前（`$wgMeiliSearchCategoryRanks`），用 [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator) 的 `__DISAMBIG__` 标记的消歧义页排在最后。
+排序时，名称命中排在最前，然后依次是章节标题、首段、分类、正文，以及表格和图片说明这类辅助文字。命中程度相同时，属于排名更高分类的页面靠前（`$wgMeiliSearchCategoryRanks`），用 [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator) 的 `__DISAMBIG__` 标记的消歧义页排在最后。仍然相同时，被更多页面链接的页面靠前，所以在以读者所输入文字开头的标题中，链接最多的那个最先被推荐。
 
 ## 编辑者得到什么
 

@@ -357,4 +357,30 @@ Navigation box for places in Lumen Harbor. Add it to the end of a page about a p
       <text xml:space="preserve">#REDIRECT [[Brindlewood Library]]</text>
     </revision>
   </page>
+  <page>
+    <title>Saltmarsh Garden</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-21T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Saltmarsh Garden''' is a walled garden beside the [[Saltmarsh Gate]].</text>
+    </revision>
+  </page>
+  <page>
+    <title>Saltmarsh Gate</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-22T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Saltmarsh Gate''' is a stone arch on the coast road out of town. Walkers pass under it on their way to the walled garden by the estuary, and carts once paid a toll there.</text>
+    </revision>
+  </page>
 </mediawiki>

@@ -51,6 +51,8 @@ For wikitext pages, `includes/Document/TextExtractor.php` reads the HTML the par
 | `auxiliary_text` | Text of each auxiliary element, as a list | Searched |
 | `file_text` | File pages only: the text the media handler extracts from the file, at most 50,000 characters | Searched |
 | `rank` | 0 for disambiguation pages, otherwise the highest `$wgMeiliSearchCategoryRanks` value of the page's categories, or 1. See [Category rank](#category-rank) | Ranking rule |
+| `links` | Number of links from other pages to the page or to one of its redirects, from the `pagelinks` table. It changes without an edit of the page, so edits that add or remove links update it on the pages they link to, and Sync's hourly reconcile repairs it | Ranking rule, returned |
+| `popularity` | `links` on a log scale: `floor(log2(links + 1))` | Stored only |
 | `touched` | Unix time of the latest revision | Sort, reconcile, returned |
 | `created` | Unix time of the first revision | Sort, returned |
 | `bytes` | `page_len` | Returned |
@@ -100,8 +102,9 @@ The `state` document in `<prefix>_meta` is how Sync and the web servers agree on
 | `wordPosition` | Matches nearer the start of the attribute |
 | `rank:desc` | Pages with a higher `rank` |
 | `exactness` | Matches of the exact query words |
+| `links:desc` | Pages more pages link to |
 
-Typo tolerance is off for numbers, so digits must match exactly. When the content language has a Meilisearch locale, both indexes declare it for all attributes and the extension's searches send it. `pagination.maxTotalHits` is 1,000.
+The link count is the last rule, so it decides only between matches that are equally good by every other rule, such as several titles that start with the typed text. Typo tolerance is off for numbers, so digits must match exactly. When the content language has a Meilisearch locale, both indexes declare it for all attributes and the extension's searches send it. `pagination.maxTotalHits` is 1,000.
 
 ### Category rank
 
@@ -180,7 +183,7 @@ Keywords the parser does not handle, such as `insource:`, `hastemplate:` or `mor
 
 | Hook | What happens |
 |---|---|
-| `LinksUpdateComplete` | Runs after every edit and again for each page that uses an edited template. Indexes the page from the parser output LinksUpdate already has, after the response is sent. A redirect loses its documents, and its target is queued |
+| `LinksUpdateComplete` | Runs after every edit and again for each page that uses an edited template. Indexes the page from the parser output LinksUpdate already has, after the response is sent. A redirect loses its documents, and its target is queued. Pages the edit added links to or removed links from get their new `links` count in a partial update that never creates documents |
 | `PageSaveComplete` | When the previous revision was a redirect, queues its old target, which then drops the redirect's name. Null edits are ignored |
 | `PageDeleteComplete` | Removes the page's documents after the response is sent. If the page was a redirect, queues its target |
 | `PageMoveComplete` | Queues the moved page, and its target when the moved page is a redirect |

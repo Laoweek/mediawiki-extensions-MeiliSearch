@@ -16,7 +16,7 @@ The extension knows nothing about any particular wiki. Everything it indexes com
 | Search syntax | `"exact phrase"`, `-exclude`, `intitle:`, `incategory:` (repeatable), `prefix:`, namespace prefixes such as `Help:`, and `all:` |
 | APIs | `list=search` (every `srwhat` value except `title`), `opensearch`, `list=prefixsearch`, and the REST endpoints `search/title` and `search/page` |
 
-Ranking puts name matches first, then headings, the opening paragraph, categories, body text and auxiliary text such as tables and captions. Among equally good matches, pages in categories you rank higher win (`$wgMeiliSearchCategoryRanks`), and disambiguation pages marked with [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator)'s `__DISAMBIG__` come last.
+Ranking puts name matches first, then headings, the opening paragraph, categories, body text and auxiliary text such as tables and captions. Among equally good matches, pages in categories you rank higher win (`$wgMeiliSearchCategoryRanks`), and disambiguation pages marked with [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator)'s `__DISAMBIG__` come last. When that still leaves a tie, the page more pages link to comes first, so of the titles that start with what a reader typed, the most linked one is suggested first.
 
 ## What editors get
 

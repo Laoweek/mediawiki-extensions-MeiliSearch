@@ -42,10 +42,12 @@ class Schema {
 			] ),
 			'displayedAttributes' => [
 				'id', 'namespace', 'title', 'display_title', 'redirects', 'touched', 'created', 'bytes', 'words',
-				'category',
+				'category', 'links',
 			],
 			'rankingRules' => [
 				'words', 'proximity', 'attributeRank', 'typo', 'sort', 'wordPosition', 'rank:desc', 'exactness',
+				// Among matches that are equally good by every other rule, the most linked page first.
+				'links:desc',
 			],
 			'typoTolerance' => [ 'disableOnNumbers' => true ],
 			'filterableAttributes' => [ [

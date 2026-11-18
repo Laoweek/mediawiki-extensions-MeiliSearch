@@ -24,7 +24,7 @@ use Wikimedia\Timestamp\ConvertibleTimestamp;
  */
 class DocumentBuilder {
 	/** Raise when documents change shape or content, so Sync rebuilds the indexes. */
-	public const VERSION = 2;
+	public const VERSION = 3;
 
 	/** Meilisearch indexes at most 65,535 words of a field, and long file text slows every build. */
 	private const FILE_TEXT_LIMIT = 50000;
@@ -35,6 +35,7 @@ class DocumentBuilder {
 	private WikiPageFactory $wikiPageFactory;
 	private RepoGroup $repoGroup;
 	private SearchEngineFactory $searchEngineFactory;
+	private IncomingLinks $incomingLinks;
 	private LoggerInterface $logger;
 	private ?TextExtractor $textExtractor = null;
 	private ?SearchEngine $searchEngine = null;
@@ -45,6 +46,7 @@ class DocumentBuilder {
 		WikiPageFactory $wikiPageFactory,
 		RepoGroup $repoGroup,
 		SearchEngineFactory $searchEngineFactory,
+		IncomingLinks $incomingLinks,
 		LoggerInterface $logger
 	) {
 		$this->config = $mainConfig;
@@ -52,6 +54,7 @@ class DocumentBuilder {
 		$this->wikiPageFactory = $wikiPageFactory;
 		$this->repoGroup = $repoGroup;
 		$this->searchEngineFactory = $searchEngineFactory;
+		$this->incomingLinks = $incomingLinks;
 		$this->logger = $logger;
 	}
 
@@ -76,6 +79,10 @@ class DocumentBuilder {
 
 		$redirects = $this->loadRedirects( $rows, $db );
 		$created = $this->loadCreationTimes( array_keys( $rows ), $db );
+		$links = $this->incomingLinks->count( array_map(
+			static fn ( stdClass $row ) => [ (int)$row->page_namespace, (string)$row->page_title ],
+			$rows
+		), $db );
 		foreach ( $rows as $pageId => $row ) {
 			try {
 				$documents = $this->buildPage(
@@ -83,7 +90,8 @@ class DocumentBuilder {
 					$parserOutputs[$pageId] ?? null,
 					$redirects[$pageId] ?? [],
 					// Missing only when the page was deleted after its row was read.
-					$created[$pageId] ?? $row->rev_timestamp
+					$created[$pageId] ?? $row->rev_timestamp,
+					$links[$pageId] ?? 0
 				);
 			} catch ( Throwable $e ) {
 				$this->logger->error( 'Could not build the search documents of page {pageId}', [
@@ -104,7 +112,9 @@ class DocumentBuilder {
 	/**
 	 * @return array{page: array, sections: array[]}|null Null when the page could not be rendered
 	 */
-	private function buildPage( stdClass $row, ?ParserOutput $output, array $redirects, string $created ): ?array {
+	private function buildPage(
+		stdClass $row, ?ParserOutput $output, array $redirects, string $created, int $links
+	): ?array {
 		$page = $this->wikiPageFactory->newFromRow( $row );
 		$title = $page->getTitle();
 		$handler = $page->getContentHandler();
@@ -144,6 +154,8 @@ class DocumentBuilder {
 			'auxiliary_text' => $extracted->auxiliaryText,
 			'category' => $categories,
 			'rank' => $this->rank( $categories, $output ),
+			'links' => $links,
+			'popularity' => IncomingLinks::popularity( $links ),
 			'touched' => (int)ConvertibleTimestamp::convert( TS_UNIX, $row->rev_timestamp ),
 			'created' => (int)ConvertibleTimestamp::convert( TS_UNIX, $created ),
 			'bytes' => (int)$row->page_len,

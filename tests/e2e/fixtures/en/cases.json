@@ -5,7 +5,8 @@
 		{ "id": "C1", "about": "title prefix, one suggestion per page", "query": "Brindle", "first": "Brindlewood Library", "absent": [ "Brindlewood Public Library" ] },
 		{ "id": "C2", "about": "display title", "query": "Mirabel Obs", "first": "Station 7" },
 		{ "id": "C3", "about": "namespace prefix", "query": "Help:Edit", "first": "Help:Editing basics" },
-		{ "id": "C4", "about": "category rank breaks a tie", "query": "Copper Bell", "first": "Copper Bell (song)" }
+		{ "id": "C4", "about": "category rank breaks a tie", "query": "Copper Bell", "first": "Copper Bell (song)" },
+		{ "id": "C6", "about": "the more linked of two equally good matches comes first", "query": "Saltmarsh", "first": "Saltmarsh Gate" }
 	],
 	"completion_redirect": { "id": "C5", "about": "redirect whose name is not a prefix of its target", "query": "Old Archive", "title": "Brindlewood Library", "matched_title": "Old Archive House" },
 	"fulltext": [
@@ -14,7 +15,8 @@
 		{ "id": "F3", "about": "matched redirect", "query": "Old Archive House", "first": "Brindlewood Library", "redirect": "Old Archive House" },
 		{ "id": "F4", "about": "navbox text is not indexed", "query": "zephyrine", "contains": [ "Lantern Festival" ], "absent": [ "Brindlewood Library", "Lumen Harbor" ] },
 		{ "id": "F5", "about": "category rank breaks a tie", "query": "Copper Bell", "first": "Copper Bell (song)" },
-		{ "id": "F6", "about": "title, redirects and text all match", "query": "library", "contains": [ "Brindlewood Library" ] }
+		{ "id": "F6", "about": "title, redirects and text all match", "query": "library", "contains": [ "Brindlewood Library" ] },
+		{ "id": "F9", "about": "the more linked of two equally good matches comes first", "query": "saltmarsh", "first": "Saltmarsh Gate" }
 	],
 	"prefix": { "id": "F7", "query": "coastal prefix:Copper", "plain_query": "coastal", "prefix": "Copper" },
 	"sort_query": "harbor",
@@ -35,6 +37,7 @@
 	"edit": { "title": "Quartz Mill", "file": "edit.wiki", "old_word": "oldspindle", "new_word": "newspindle", "section": "Restoration", "fallback_word": "gearloom" },
 	"delete": { "title": "Tidewater Ferry", "word": "barnaclewort" },
 	"miss": "xylophonequasar",
+	"link_counts": { "id": "L1", "query": "Saltmarsh", "target": "Saltmarsh Garden", "linking_pages": [ "Estuary walk", "Toll road" ] },
 	"fallback": { "query": "vellumark", "title": "Brindlewood Library" },
 	"evaluate": [ "completion:0.65", "fulltext:0.8", "go:0.6" ]
 }

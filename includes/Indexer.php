@@ -5,7 +5,9 @@ namespace MediaWiki\Extension\MeiliSearch;
 use JobQueueGroup;
 use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Extension\MeiliSearch\Document\DocumentBuilder;
+use MediaWiki\Extension\MeiliSearch\Document\IncomingLinks;
 use MediaWiki\Extension\MeiliSearch\Job\UpdateJob;
+use MediaWiki\Page\PageReference;
 use MediaWiki\Parser\ParserOutput;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -18,6 +20,7 @@ class Indexer {
 	private Client $client;
 	private IndexState $indexState;
 	private DocumentBuilder $documentBuilder;
+	private IncomingLinks $incomingLinks;
 	private IConnectionProvider $connectionProvider;
 	private JobQueueGroup $jobQueueGroup;
 	private LoggerInterface $logger;
@@ -26,6 +29,7 @@ class Indexer {
 		Client $client,
 		IndexState $indexState,
 		DocumentBuilder $documentBuilder,
+		IncomingLinks $incomingLinks,
 		IConnectionProvider $connectionProvider,
 		JobQueueGroup $jobQueueGroup,
 		LoggerInterface $logger
@@ -33,6 +37,7 @@ class Indexer {
 		$this->client = $client;
 		$this->indexState = $indexState;
 		$this->documentBuilder = $documentBuilder;
+		$this->incomingLinks = $incomingLinks;
 		$this->connectionProvider = $connectionProvider;
 		$this->jobQueueGroup = $jobQueueGroup;
 		$this->logger = $logger;
@@ -61,6 +66,36 @@ class Indexer {
 				$this->delete( [ $pageId ] );
 				return [];
 			} );
+		} );
+	}
+
+	/**
+	 * After the response is sent, updates the link counts of the pages that an edit added links
+	 * to or removed links from. A failure is only logged: Sync's reconcile repairs the counts.
+	 *
+	 * @param PageReference[] $targets Link targets whose number of incoming links changed
+	 */
+	public function updateLinkCountsAfterSend( array $targets ): void {
+		DeferredUpdates::addCallableUpdate( function () use ( $targets ) {
+			$indexes = $this->indexState->writeTargets()['pages'];
+			if ( !$indexes ) {
+				return;
+			}
+			try {
+				$counts = $this->incomingLinks->countTargets(
+					$targets, $this->connectionProvider->getPrimaryDatabase() );
+				$documents = [];
+				foreach ( $counts as $pageId => $links ) {
+					$documents[] = IncomingLinks::linkFields( $pageId, $links );
+				}
+				foreach ( $documents ? $indexes : [] as $index ) {
+					$this->client->updateDocuments( $index, $documents );
+				}
+			} catch ( Throwable $e ) {
+				$this->logger->warning( 'Could not update link counts, the next reconcile repairs them', [
+					'exception' => $e,
+				] );
+			}
 		} );
 	}
 

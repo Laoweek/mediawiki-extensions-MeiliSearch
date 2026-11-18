@@ -4,6 +4,7 @@ namespace MediaWiki\Extension\MeiliSearch\Maintenance;
 
 use Exception;
 use MediaWiki\Extension\MeiliSearch\Client;
+use MediaWiki\Extension\MeiliSearch\Document\IncomingLinks;
 use MediaWiki\Extension\MeiliSearch\Document\TextExtractor;
 use MediaWiki\Extension\MeiliSearch\Indexer;
 use MediaWiki\Extension\MeiliSearch\IndexNames;
@@ -46,6 +47,7 @@ class Sync extends Maintenance {
 	private const TASK_TIMEOUT = 120.0;
 	private const ID_PAGE_SIZE = 10000;
 	private const DELETE_BATCH_SIZE = 500;
+	private const LINK_COUNT_BATCH_SIZE = 1000;
 	/** Seconds between saves of a build's progress. A killed run redoes at most this much work. */
 	private const PROGRESS_SAVE_INTERVAL = 10;
 	/** A build may fail this many pages, or 2% of them when that is more, and still be swapped in. */
@@ -56,6 +58,7 @@ class Sync extends Maintenance {
 	private IndexState $indexState;
 	private Schema $schema;
 	private Indexer $indexer;
+	private IncomingLinks $incomingLinks;
 	private MissRecorder $missRecorder;
 
 	private float $startTime;
@@ -83,6 +86,7 @@ class Sync extends Maintenance {
 		$this->indexState = $services->get( 'MeiliSearch.IndexState' );
 		$this->schema = $services->get( 'MeiliSearch.Schema' );
 		$this->indexer = $services->get( 'MeiliSearch.Indexer' );
+		$this->incomingLinks = $services->get( 'MeiliSearch.IncomingLinks' );
 		$this->missRecorder = $services->get( 'MeiliSearch.MissRecorder' );
 		$this->startTime = microtime( true );
 		$this->maxSeconds = (int)$this->getOption( 'max-seconds', 240 );
@@ -407,7 +411,8 @@ class Sync extends Maintenance {
 
 	/**
 	 * Compares the pages of the wiki with the pages index at most once an hour: indexes pages
-	 * that are missing or older than their latest revision, and removes pages that are gone.
+	 * that are missing or older than their latest revision, removes pages that are gone, and
+	 * updates link counts, which change without an edit of the page.
 	 */
 	private function reconcile(): void {
 		if ( !$this->state['ready'] || $this->state['building'] ) {
@@ -423,14 +428,15 @@ class Sync extends Maintenance {
 			return;
 		}
 
-		$indexed = $this->indexedTouchTimes();
+		[ $touched, $linkCounts ] = $this->indexedFields();
 		$missing = [];
 		$outdated = [];
+		$relinked = [];
 		$dbr = $this->getReplicaDB();
 		$afterId = 0;
 		do {
 			$rows = $dbr->newSelectQueryBuilder()
-				->select( [ 'page_id', 'rev_timestamp' ] )
+				->select( [ 'page_id', 'page_namespace', 'page_title', 'rev_timestamp' ] )
 				->from( 'page' )
 				->join( 'revision', null, 'rev_id = page_latest' )
 				->where( [ 'page_is_redirect' => 0 ] )
@@ -439,17 +445,26 @@ class Sync extends Maintenance {
 				->limit( self::ID_PAGE_SIZE )
 				->caller( __METHOD__ )
 				->fetchResultSet();
+			$current = [];
 			foreach ( $rows as $row ) {
 				$afterId = (int)$row->page_id;
-				if ( !isset( $indexed[$afterId] ) ) {
+				$revisionTime = (int)ConvertibleTimestamp::convert( TS_UNIX, $row->rev_timestamp );
+				if ( !isset( $touched[$afterId] ) ) {
 					$missing[] = $afterId;
-				} elseif ( $indexed[$afterId] < (int)ConvertibleTimestamp::convert( TS_UNIX, $row->rev_timestamp ) ) {
+				} elseif ( $touched[$afterId] < $revisionTime ) {
 					$outdated[] = $afterId;
+				} else {
+					$current[$afterId] = [ (int)$row->page_namespace, (string)$row->page_title ];
 				}
-				unset( $indexed[$afterId] );
+				unset( $touched[$afterId] );
 			}
+			$relinked = array_merge( $relinked, $this->changedLinkCounts( $current, $linkCounts ) );
 		} while ( $rows->numRows() === self::ID_PAGE_SIZE );
-		$extra = array_keys( $indexed );
+		$extra = array_keys( $touched );
+		unset( $touched, $linkCounts );
+		foreach ( array_chunk( $relinked, self::LINK_COUNT_BATCH_SIZE ) as $chunk ) {
+			$this->wait( $this->client->updateDocuments( $this->indexNames->pages(), $chunk ) );
+		}
 
 		$targets = [ 'pages' => [ $this->indexNames->pages() ], 'sections' => [ $this->indexNames->sections() ] ];
 		foreach ( array_chunk( $extra, self::DELETE_BATCH_SIZE ) as $chunk ) {
@@ -478,28 +493,55 @@ class Sync extends Maintenance {
 		}
 
 		$this->state['lastReconcile'] = time();
-		$this->output( sprintf( "Reconciled the index with the wiki: %d missing, %d outdated, %d removed.\n",
-			count( $missing ), count( $outdated ), count( $extra ) ) );
+		$this->output( sprintf(
+			"Reconciled the index with the wiki: %d missing, %d outdated, %d removed, %d new link counts.\n",
+			count( $missing ), count( $outdated ), count( $extra ), count( $relinked ) ) );
 	}
 
 	/**
-	 * @return array<int,int> Revision time stored in each document of the pages index, by page ID
+	 * @param array<int,array{0:int,1:string}> $pages Namespace and DB key of up-to-date pages, by page ID
+	 * @param array<int,int> $linkCounts Link counts the pages index holds, by page ID
+	 * @return array[] Partial updates of the documents whose link count changed
 	 */
-	private function indexedTouchTimes(): array {
+	private function changedLinkCounts( array $pages, array $linkCounts ): array {
+		$changed = [];
+		$dbr = $this->getReplicaDB();
+		foreach ( array_chunk( $pages, self::LINK_COUNT_BATCH_SIZE, true ) as $chunk ) {
+			foreach ( $this->incomingLinks->count( $chunk, $dbr ) as $pageId => $links ) {
+				if ( ( $linkCounts[$pageId] ?? null ) !== $links ) {
+					$changed[] = IncomingLinks::linkFields( $pageId, $links );
+				}
+			}
+		}
+		return $changed;
+	}
+
+	/**
+	 * Reads two fields of every document. Plain integer maps, because a large wiki has a document
+	 * per page and an array per document would take many times the memory.
+	 *
+	 * @return array{0:array<int,int>,1:array<int,int>} Revision time and link count stored in each
+	 *  document of the pages index, by page ID. Documents without a link count have none in the second
+	 */
+	private function indexedFields(): array {
 		$touched = [];
+		$linkCounts = [];
 		$offset = 0;
 		do {
 			$response = $this->client->getDocuments( $this->indexNames->pages(), [
-				'fields' => [ 'id', 'touched' ],
+				'fields' => [ 'id', 'touched', 'links' ],
 				'limit' => self::ID_PAGE_SIZE,
 				'offset' => $offset,
 			] );
 			foreach ( $response['results'] as $document ) {
 				$touched[(int)$document['id']] = (int)( $document['touched'] ?? 0 );
+				if ( isset( $document['links'] ) ) {
+					$linkCounts[(int)$document['id']] = (int)$document['links'];
+				}
 			}
 			$offset += count( $response['results'] );
 		} while ( count( $response['results'] ) === self::ID_PAGE_SIZE );
-		return $touched;
+		return [ $touched, $linkCounts ];
 	}
 
 	/**

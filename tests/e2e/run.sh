@@ -840,6 +840,55 @@ check_fallback() {
   fi
 }
 
+suggests_first() {
+  api action=opensearch "search=$1" limit=10
+  jq -e --arg title "$2" '.[1][0] == $title' "$BODY" >/dev/null
+}
+
+suggests_other_first() {
+  ! suggests_first "$@"
+}
+
+# New pages link to a page whose own revision does not change. Their edits update its link
+# count within seconds. When Meilisearch lost such an update, Sync's reconcile repairs it: the
+# first Sync run after the build reconciles.
+check_link_counts() {
+  local item id query target page page_id started
+  item=$(jq -c '.link_counts // empty' "$CASES")
+  if [[ -z $item ]]; then
+    return
+  fi
+  id=$(field "$item" id)
+  query=$(field "$item" query)
+  target=$(canonical "$(field "$item" target)")
+  started=$SECONDS
+  while IFS= read -r page; do
+    if ! printf '[[%s]]\n' "$target" |
+      mw_stdin php maintenance/run.php edit --user="$ADMIN_USER" --summary=e2e "$page" >/dev/null; then
+      problem "maintenance/edit.php failed for '$page'"
+    fi
+  done < <(jq -r '.linking_pages[]' <<<"$item")
+  if ! poll 20 suggests_first "$query" "$target"; then
+    problem "suggestions $(jq -c '.[1]' "$BODY") 20 s after the edits"
+  fi
+  finish "$id links: new links to '$target' make '$query' suggest it first $((SECONDS - started)) s after the edits"
+
+  page_id=$(page_info "$target" | jq -r .pageid)
+  meili PUT "/indexes/$PAGES_INDEX/documents" --data "[{\"id\": $page_id, \"links\": 0, \"popularity\": 0}]" >/dev/null
+  if ! poll 10 suggests_other_first "$query" "$target"; then
+    problem "setting the stored link count to 0 did not change the suggestions"
+  fi
+  if ! maintenance MeiliSearch:Sync >"$WORK/sync.out" 2>&1; then
+    problem "Sync failed: $(tail -n 3 "$WORK/sync.out")"
+  elif ! grep -E 'Reconciled .*, [1-9][0-9]* new link counts' "$WORK/sync.out" >/dev/null; then
+    problem "Sync updated no link counts: $(tail -n 3 "$WORK/sync.out")"
+  fi
+  if ! poll 10 suggests_first "$query" "$target"; then
+    problem "suggestions $(jq -c '.[1]' "$BODY") after Sync"
+  fi
+  finish "$id links: Sync's reconcile repairs a link count Meilisearch lost"
+}
+
 # schema_line: "<active schema>, expected <schema of the current configuration>" from Sync --status.
 schema_line() {
   maintenance MeiliSearch:Sync --status | sed -n 's/^Active schema: //p'
@@ -947,6 +996,7 @@ endgroup
 check_live_edit
 check_delete
 check_misses
+check_link_counts
 check_fallback
 check_schema_inputs
 check_bad_selector

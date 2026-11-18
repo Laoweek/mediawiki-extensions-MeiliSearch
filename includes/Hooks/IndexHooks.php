@@ -2,6 +2,7 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Hooks;
 
+use MediaWiki\Deferred\LinksUpdate\LinksTable;
 use MediaWiki\Extension\MeiliSearch\Indexer;
 use MediaWiki\Hook\LinksUpdateCompleteHook;
 use MediaWiki\Hook\PageMoveCompleteHook;
@@ -46,6 +47,13 @@ class IndexHooks implements
 		}
 		// The document builder reads the page row and removes the documents of a redirect.
 		$this->indexer->indexAfterSend( $pageId, $linksUpdate->getParserOutput() );
+		$relinked = array_merge(
+			$linksUpdate->getPageReferenceArray( 'pagelinks', LinksTable::INSERTED ),
+			$linksUpdate->getPageReferenceArray( 'pagelinks', LinksTable::DELETED )
+		);
+		if ( $relinked ) {
+			$this->indexer->updateLinkCountsAfterSend( $relinked );
+		}
 		$title = $linksUpdate->getTitle();
 		$target = $this->redirectLookup->getRedirectTarget( $title );
 		if ( $target ) {
