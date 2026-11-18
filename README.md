@@ -26,7 +26,7 @@ Ranking puts name matches first, then headings, the opening paragraph, categorie
 
 ## What operators get
 
-- No manual index management. `maintenance/run.php MeiliSearch:Sync` from cron every few minutes creates the indexes, builds them, rebuilds them in the background when settings or the extension change, swaps the new index in without a search outage, and repairs drift. Each run stops after 4 minutes or when the host runs low on memory, and the next run continues.
+- No manual index management and no cron entry needed. Sync creates the indexes, builds them, rebuilds them in the background when settings or the extension change, swaps the new index in without a search outage, and repairs drift. It runs from MediaWiki's job queue in 20-second jobs when searches or edits find work for it. On large wikis, `maintenance/run.php MeiliSearch:Sync` from cron does the same in runs of up to 4 minutes. Every run stops early when the host runs low on memory, and the next run continues.
 - `Special:SearchStatus` and `api.php?action=query&meta=meilisearchstatus` show whether search is healthy and why not: server version and latency, build progress, document counts against page counts, the last sync and the last error.
 - When Meilisearch is down or slow, searches are answered by the database search MediaWiki would use without this extension. A circuit breaker stops trying for 30 seconds after a failure, so a broken server does not slow every search down. Every search answered by either backend carries the header `X-Search-Backend: meilisearch` or `X-Search-Backend: database`, and every fallback is logged to the `MeiliSearch` log channel.
 - `maintenance/run.php MeiliSearch:EvaluateSearch --file=queries.tsv` scores suggestions, full text and Enter against a list of queries and the pages they should find, so the effect of a settings change can be measured.
@@ -42,7 +42,8 @@ Ranking puts name matches first, then headings, the opening paragraph, categorie
 | Meilisearch | 1.56 or later. CI tests 1.56 and the newest release |
 | Composer | To install the one dependency, [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) |
 | APCu | The PHP extension, strongly recommended. The circuit breaker and the cached index state live in it. Without it, while the server hangs every search waits for request timeouts of up to 2 seconds each |
-| A scheduler | cron, a systemd timer or similar, to run the Sync script every few minutes |
+| A job runner | MediaWiki's job queue runs Sync. By default it runs a job after each page view, so nothing needs to be set up |
+| A scheduler, optional | cron, a systemd timer or similar, to run the Sync script every few minutes. Recommended for wikis with more than 10,000 pages |
 
 The wiki's web servers and maintenance hosts must reach Meilisearch over HTTP. Browsers never talk to Meilisearch.
 
@@ -95,19 +96,21 @@ The wiki's web servers and maintenance hosts must reach Meilisearch over HTTP. B
    $wgMeiliSearchApiKey = 'the key from step 2';
    ```
 
-   Keep the key out of anything public, as you do with `$wgSecretKey`. If you read it from an environment variable instead, make sure that variable is set for the web server (PHP-FPM clears the environment by default) and for cron, which runs the Sync script.
+   Keep the key out of anything public, as you do with `$wgSecretKey`. If you read it from an environment variable instead, make sure that variable is set for the web server (PHP-FPM clears the environment by default) and for maintenance scripts, including those that cron runs.
 
-5. Run the Sync script once by hand to see it work, then add it to the crontab of the user that runs maintenance scripts:
+5. Build the index. The first search or edit queues a Sync job, and the job queue builds the index from there. To see it work, or to build it at once, run the Sync script by hand:
 
    ```sh
    php maintenance/run.php MeiliSearch:Sync
    ```
 
+6. Optionally, run the Sync script from cron. It is recommended for wikis with more than 10,000 pages, and for wikis whose job queue runs only from cron anyway (`$wgJobRunRate = 0`). Add it to the crontab of the user that runs maintenance scripts:
+
    ```
    */5 * * * * php /path/to/mediawiki/maintenance/run.php MeiliSearch:Sync
    ```
 
-Until the first build finishes, searches use the database search. `Special:SearchStatus` shows the progress. On a large wiki the first build takes several runs.
+Until the first build finishes, searches use the database search. `Special:SearchStatus` shows the progress. On a large wiki the first build takes several runs. [docs/operations.md](docs/operations.md#sync) explains how jobs and cron share the work.
 
 ## Settings
 
@@ -122,6 +125,7 @@ Until the first build finishes, searches use the database search. `Special:Searc
 | `$wgMeiliSearchSettings` | `[]` | Meilisearch settings for the pages index, for example `synonyms` or `stopWords`. Each top-level key replaces the computed value of that key. The sections index, which supplies snippets, keeps its computed settings |
 | `$wgMeiliSearchFallback` | `true` | Keep the database search index current and use it while Meilisearch is unavailable |
 | `$wgMeiliSearchRecordMisses` | `true` | Record searches that found nothing, for `Special:SearchMisses` |
+| `$wgMeiliSearchSyncJobs` | `true` | Run Sync from the job queue when it has work, so the wiki needs no cron entry. Searches, edits and the status page check for work at most every 10 seconds per web server. Set it to `false` to leave Sync to cron |
 
 Changing a setting that affects the index (`ExcludeSelectors`, `CategoryRanks`, `Settings` or the content language) makes the next Sync run build a new index in the background and swap it in when done. Searches keep using the old index until then.
 
@@ -147,9 +151,9 @@ Interface messages are available in English and simplified Chinese.
 
 ## Updating
 
-Pull the latest `main`, run `composer update --no-dev` in the extension directory (or in the MediaWiki directory when you use the merge plugin), and let cron run Sync. When an update changes what is indexed, Sync rebuilds the index in the background and swaps it in. Nothing else is needed. There are no versions or releases: wikis run the latest `main`, and every commit there passed CI.
+Pull the latest `main`, run `composer update --no-dev` in the extension directory (or in the MediaWiki directory when you use the merge plugin), and Sync runs from the job queue or cron as usual. When an update changes what is indexed, Sync rebuilds the index in the background and swaps it in. Nothing else is needed. There are no versions or releases: wikis run the latest `main`, and every commit there passed CI.
 
-To remove the extension, delete the `wfLoadExtension` and `$wgSearchType` lines and the cron entry, then delete this wiki's indexes from Meilisearch: `<prefix>_pages`, `<prefix>_sections`, `<prefix>_meta` and `<prefix>_misses`, and `<prefix>_pages_next` and `<prefix>_sections_next` if they exist. Other wikis on the same server may use a prefix that starts the same way, so delete these names exactly. If `$wgMeiliSearchFallback` was off, run `php maintenance/run.php rebuildtextindex` afterwards, because the database search index was not kept up to date.
+To remove the extension, delete the `wfLoadExtension` and `$wgSearchType` lines and the cron entry if you added one, then delete this wiki's indexes from Meilisearch: `<prefix>_pages`, `<prefix>_sections`, `<prefix>_meta` and `<prefix>_misses`, and `<prefix>_pages_next` and `<prefix>_sections_next` if they exist. Other wikis on the same server may use a prefix that starts the same way, so delete these names exactly. If `$wgMeiliSearchFallback` was off, run `php maintenance/run.php rebuildtextindex` afterwards, because the database search index was not kept up to date.
 
 ## Contributing
 

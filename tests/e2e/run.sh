@@ -3,8 +3,9 @@
 #
 # Starts a throwaway Meilisearch and an official MediaWiki image with SQLite, installs a wiki in
 # the fixture language, imports fixtures/<language>/pages.xml, builds the index with
-# MeiliSearch:Sync and checks every search surface over HTTP. The queries and the titles they
-# must find are in fixtures/<language>/cases.json, so this script holds no wiki content.
+# MeiliSearch:Sync and checks every search surface over HTTP. Last, it removes the index and
+# checks that the job queue alone builds it again. The queries and the titles they must find
+# are in fixtures/<language>/cases.json, so this script holds no wiki content.
 #
 # Usage: run.sh <fixture language, for example en>
 #
@@ -931,6 +932,75 @@ check_bad_selector() {
   finish "settings: Sync refuses an unsupported \$wgMeiliSearchExcludeSelectors entry and names it"
 }
 
+# state_is <schema>: true when the meta index says the indexes are complete with that schema and
+# no build runs.
+state_is() {
+  meili GET "/indexes/$META_INDEX/documents/state" |
+    jq -e --arg schema "$1" '.ready == true and .building == null and .schema == $schema' >/dev/null 2>&1
+}
+
+wiki_indexes_gone() {
+  local suffix
+  for suffix in pages sections meta misses; do
+    [[ $(meili_http_status "/indexes/${PREFIX}_$suffix") == 404 ]] || return 1
+  done
+}
+
+no_build_indexes() {
+  [[ -z $(meili GET '/indexes?limit=1000' | jq -r --arg prefix "${PREFIX}_" \
+    '[.results[].uid | select(startswith($prefix) and endswith("_next"))] | join(" ")') ]]
+}
+
+run_jobs() {
+  maintenance runJobs >"$WORK/runjobs.out" 2>&1 || problem "runJobs failed: $(tail -n 3 "$WORK/runjobs.out")"
+}
+
+# A wiki without a cron entry for Sync: Meilisearch has none of its indexes and its web servers
+# have no cached state, as after a new install. Searches queue Sync jobs, and the job queue alone
+# builds the index, swaps it in and deletes the old indexes. Runs last, because it turns the jobs on.
+check_sync_jobs() {
+  local query expected started suffix
+  query=$(jq -r .fallback.query "$CASES")
+  expected=$(schema_line)
+  expected=${expected##* }
+  docker exec -i "$MW" sh -c 'cat >> /var/www/html/LocalSettings.php' <<<"\$wgMeiliSearchSyncJobs = true;"
+  run_jobs
+  for suffix in pages sections meta misses; do
+    meili DELETE "/indexes/${PREFIX}_$suffix" >/dev/null
+  done
+  if ! poll 30 wiki_indexes_gone; then
+    die "sync jobs" "Meilisearch did not delete the indexes of $PREFIX within 30 s"
+  fi
+  # Web servers cache the state in APCu for 30 s. A restart empties it, as on a new wiki.
+  docker restart -t 2 "$MW" >/dev/null
+  wait_for 60 "Apache after the restart" curl -s --noproxy 127.0.0.1 -o /dev/null "$BASE/"
+
+  started=$SECONDS
+  api action=query list=search "srsearch=$query" srlimit=1 srprop=
+  expect_backend database
+  until state_is "$expected"; do
+    if ((SECONDS - started > 150)); then
+      problem "no complete index with schema $expected 150 s after the first search, state: $(meili GET "/indexes/$META_INDEX/documents/state" | head -c 300)"
+      break
+    fi
+    run_jobs
+    sleep 1
+    api action=query list=search "srsearch=$query" srlimit=1 srprop=
+  done
+  finish "sync jobs: with no indexes and no Sync script, searches and runJobs build the index with schema $expected in $((SECONDS - started)) s"
+
+  started=$SECONDS
+  until backend_is meilisearch "$query" && no_build_indexes; do
+    if ((SECONDS - started > 90)); then
+      problem "90 s after the swap, search answers from '$(backend)' and these build indexes are left: $(meili GET '/indexes?limit=1000' | jq -r '[.results[].uid | select(endswith("_next"))] | join(" ")')"
+      break
+    fi
+    run_jobs
+    sleep 1
+  done
+  finish "sync jobs: search answers from Meilisearch and the jobs deleted the old indexes $((SECONDS - started)) s after the swap"
+}
+
 # --- Main ------------------------------------------------------------------------------------
 
 if ! command -v jq >/dev/null; then
@@ -1000,6 +1070,7 @@ check_link_counts
 check_fallback
 check_schema_inputs
 check_bad_selector
+check_sync_jobs
 
 echo
 echo "Summary ($FIXTURE_LANG): ${PASSED} passed, ${#FAILED[@]} failed"

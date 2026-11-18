@@ -15,6 +15,7 @@ use MediaWiki\Extension\MeiliSearch\Search\ParsedQuery;
 use MediaWiki\Extension\MeiliSearch\Search\QueryParser;
 use MediaWiki\Extension\MeiliSearch\Search\SearchResult;
 use MediaWiki\Extension\MeiliSearch\Search\SearchResultSet;
+use MediaWiki\Extension\MeiliSearch\Sync\SyncTrigger;
 use MediaWiki\Language\Language;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
@@ -51,6 +52,7 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 	private IndexState $indexState;
 	private LanguageProfile $languageProfile;
 	private Breaker $breaker;
+	private SyncTrigger $syncTrigger;
 	private Config $config;
 	private Language $contentLanguage;
 	private LinkBatchFactory $linkBatchFactory;
@@ -69,6 +71,7 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		$this->indexState = $services->getService( 'MeiliSearch.IndexState' );
 		$this->languageProfile = $services->getService( 'MeiliSearch.LanguageProfile' );
 		$this->breaker = $services->getService( 'MeiliSearch.Breaker' );
+		$this->syncTrigger = $services->getService( 'MeiliSearch.SyncTrigger' );
 		$this->config = $services->getMainConfig();
 		$this->contentLanguage = $services->getContentLanguage();
 		$this->linkBatchFactory = $services->getLinkBatchFactory();
@@ -412,10 +415,13 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			return 'circuit breaker open';
 		}
 		try {
-			return $this->indexState->isReady() ? null : 'index not ready';
+			$ready = $this->indexState->isReady();
 		} catch ( MeiliSearchException $e ) {
 			return $this->failed( $e );
 		}
+		// On a wiki without cron, searches keep Sync going, also before the first build.
+		$this->syncTrigger->queueIfDue();
+		return $ready ? null : 'index not ready';
 	}
 
 	private function failed( MeiliSearchException $e ): string {

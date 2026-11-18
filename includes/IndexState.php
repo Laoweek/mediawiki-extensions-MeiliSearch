@@ -6,11 +6,12 @@ use Wikimedia\ObjectCache\BagOStuff;
 
 /**
  * Lifecycle state of this wiki's indexes, kept as one document in the meta index.
- * Only maintenance/Sync.php writes it. Readers see changes after at most CACHE_TTL seconds,
+ * Only Sync\Syncer writes it. Readers see changes after at most CACHE_TTL seconds,
  * and Sync waits that long around a build so no server writes to the wrong indexes.
  *
  * Shape: schema (hash of the active indexes or null), ready (the active indexes are complete),
- * building (null or schema, cursor, total, done, started), lastSync, lastReconcile, lastError.
+ * building (null or schema, cursor, total, done, started), swappedAt, lastSync, lastReconcile,
+ * reconcileCursor, lastError, failedSchema.
  */
 class IndexState {
 	/** Seconds to wait for a saved state, as long as Sync waits for its other tasks. */
@@ -23,8 +24,12 @@ class IndexState {
 		'schema' => null,
 		'ready' => false,
 		'building' => null,
+		// Time of a swap whose old indexes, now under the _next names, are not deleted yet.
+		'swappedAt' => null,
 		'lastSync' => null,
 		'lastReconcile' => null,
+		// Last page ID that a paused reconcile got to, where the next run goes on.
+		'reconcileCursor' => null,
 		'lastError' => null,
 		// Schema of a build that failed for too many pages, which Sync does not retry by itself.
 		'failedSchema' => null,

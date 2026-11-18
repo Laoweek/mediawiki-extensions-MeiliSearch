@@ -4,6 +4,7 @@ namespace MediaWiki\Extension\MeiliSearch;
 
 use MediaWiki\Config\Config;
 use MediaWiki\Extension\MeiliSearch\Search\Breaker;
+use MediaWiki\Extension\MeiliSearch\Sync\SyncTrigger;
 use Wikimedia\ObjectCache\BagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
@@ -18,7 +19,11 @@ use Wikimedia\Timestamp\ConvertibleTimestamp;
 class StatusReport {
 	/** A trivial search slower than this also makes completion requests time out */
 	public const SLOW_MS = Client::COMPLETION_TIMEOUT * 1000;
-	/** Sync runs every few minutes from cron, so an hour without a run means it stopped */
+	/**
+	 * Sync runs every few minutes from cron, or from the job queue at least every
+	 * SyncTrigger::SYNC_INTERVAL seconds while the wiki gets requests, so an hour without a run
+	 * means it stopped
+	 */
 	public const SYNC_STALE_SECONDS = 3600;
 	public const CACHE_SECONDS = 30;
 
@@ -30,7 +35,8 @@ class StatusReport {
 		private readonly Config $config,
 		private readonly IConnectionProvider $connectionProvider,
 		private readonly Breaker $breaker,
-		private readonly BagOStuff $cache
+		private readonly BagOStuff $cache,
+		private readonly SyncTrigger $syncTrigger
 	) {
 	}
 
@@ -42,6 +48,9 @@ class StatusReport {
 	 *  `namespaces` and `indexes`. Times are ISO 8601.
 	 */
 	public function collect( bool $detailed ): array {
+		// A wiki without cron syncs while it gets requests, and monitoring that polls this report
+		// is one, so a quiet wiki does not report sync-stale while its job queue works.
+		$this->syncTrigger->queueIfDue();
 		$key = $this->cache->makeKey(
 			'meilisearch-status', $this->indexNames->prefix(), $detailed ? 'detailed' : 'summary' );
 		return $this->cache->getWithSetCallback(

@@ -26,7 +26,7 @@
 
 ## 运维得到什么
 
-- 不需要手动管理索引。用 cron 每隔几分钟运行一次 `maintenance/run.php MeiliSearch:Sync`，它会创建并构建索引，在设置或扩展变化时于后台重建，不中断搜索地换上新索引，并修复偏差。每次运行最多 4 分钟，主机内存不足时提前停止，下一次运行接着做。
+- 不需要手动管理索引，也不需要 cron 条目。Sync 会创建并构建索引，在设置或扩展变化时于后台重建，不中断搜索地换上新索引，并修复偏差。搜索或编辑发现它有工作时，它在 MediaWiki 的任务队列中以每次 20 秒的任务运行。大型 wiki 可以用 cron 运行 `maintenance/run.php MeiliSearch:Sync`，做同样的工作，每次最多 4 分钟。每次运行在主机内存不足时都会提前停止，下一次运行接着做。
 - `Special:SearchStatus` 和 `api.php?action=query&meta=meilisearchstatus` 显示搜索是否正常以及原因：服务器版本和延迟、构建进度、文档数与页面数的对比、最近一次同步和最近一次错误。
 - Meilisearch 宕机或变慢时，搜索由没有本扩展时 MediaWiki 会用的数据库搜索来回答。失败一次后，断路器在 30 秒内不再尝试，所以出故障的服务器不会拖慢每一次搜索。由任一后端回答的搜索响应都带有响应头 `X-Search-Backend: meilisearch` 或 `X-Search-Backend: database`，每次回退都记录到 `MeiliSearch` 日志频道。
 - `maintenance/run.php MeiliSearch:EvaluateSearch --file=queries.tsv` 按一份查询及其应找到的页面的清单，为搜索建议、全文搜索和回车打分，用来衡量设置改动的效果。
@@ -42,7 +42,8 @@
 | Meilisearch | 1.56 或更高。CI 测试 1.56 和最新版本 |
 | Composer | 用来安装唯一的依赖 [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) |
 | APCu | PHP 扩展，强烈建议安装。断路器和缓存的索引状态都存在里面。没有它时，服务器卡住期间每次搜索都要等请求超时，每个请求最多 2 秒 |
-| 定时任务 | cron、systemd timer 或类似工具，每隔几分钟运行一次 Sync 脚本 |
+| 任务队列 | MediaWiki 的任务队列运行 Sync。它默认在每次页面访问后运行一个任务，所以不需要额外设置 |
+| 定时任务，可选 | cron、systemd timer 或类似工具，每隔几分钟运行一次 Sync 脚本。页面超过 10,000 个的 wiki 建议使用 |
 
 wiki 的 Web 服务器和运行维护脚本的主机要能通过 HTTP 访问 Meilisearch。浏览器从不直接访问 Meilisearch。
 
@@ -95,19 +96,21 @@ wiki 的 Web 服务器和运行维护脚本的主机要能通过 HTTP 访问 Mei
    $wgMeiliSearchApiKey = '第 2 步得到的密钥';
    ```
 
-   像对待 `$wgSecretKey` 一样，不要让这个密钥出现在任何公开的地方。如果改为从环境变量读取，要确保 Web 服务器（PHP-FPM 默认清空环境变量）和运行 Sync 脚本的 cron 都设置了这个变量。
+   像对待 `$wgSecretKey` 一样，不要让这个密钥出现在任何公开的地方。如果改为从环境变量读取，要确保 Web 服务器（PHP-FPM 默认清空环境变量）和维护脚本（包括 cron 运行的维护脚本）都设置了这个变量。
 
-5. 先手动运行一次 Sync 脚本看看效果，再把它加入运行维护脚本的用户的 crontab：
+5. 构建索引。第一次搜索或编辑会加入一个 Sync 任务，之后任务队列会把索引建好。想看看效果或立即构建时，手动运行 Sync 脚本：
 
    ```sh
    php maintenance/run.php MeiliSearch:Sync
    ```
 
+6. 可选：用 cron 运行 Sync 脚本。页面超过 10,000 个的 wiki，以及任务队列本来就只由 cron 运行（`$wgJobRunRate = 0`）的 wiki 建议这样做。把它加入运行维护脚本的用户的 crontab：
+
    ```
    */5 * * * * php /path/to/mediawiki/maintenance/run.php MeiliSearch:Sync
    ```
 
-第一次构建完成之前，搜索使用数据库搜索，`Special:SearchStatus` 显示进度。大型 wiki 的第一次构建需要运行好几次。
+第一次构建完成之前，搜索使用数据库搜索，`Special:SearchStatus` 显示进度。大型 wiki 的第一次构建需要运行好几次。[docs/operations.md](docs/operations.md#sync) 说明任务和 cron 如何分担工作（英文）。
 
 ## 设置
 
@@ -122,6 +125,7 @@ wiki 的 Web 服务器和运行维护脚本的主机要能通过 HTTP 访问 Mei
 | `$wgMeiliSearchSettings` | `[]` | 页面索引的 Meilisearch 设置，例如 `synonyms` 或 `stopWords`。每个顶层键整体替换计算所得的同名值。提供摘要的章节索引保持计算所得的设置 |
 | `$wgMeiliSearchFallback` | `true` | 保持数据库搜索索引为最新，并在 Meilisearch 不可用时使用它 |
 | `$wgMeiliSearchRecordMisses` | `true` | 记录无结果的搜索，供 `Special:SearchMisses` 使用 |
+| `$wgMeiliSearchSyncJobs` | `true` | Sync 有工作时从任务队列运行它，这样 wiki 不需要 cron 条目。搜索、编辑和状态页在每台 Web 服务器上最多每 10 秒检查一次是否有工作。设为 `false` 则只由 cron 运行 Sync |
 
 修改影响索引的设置（`ExcludeSelectors`、`CategoryRanks`、`Settings` 或内容语言）后，下一次 Sync 会在后台构建新索引，完成后换上。在此之前搜索继续使用旧索引。
 
@@ -147,9 +151,9 @@ $wgMeiliSearchSettings = [ 'synonyms' => [ '单车' => [ '自行车' ], '自行�
 
 ## 更新
 
-拉取最新的 `main`，在扩展目录（使用合并插件时在 MediaWiki 目录）运行 `composer update --no-dev`，然后让 cron 运行 Sync。更新改变了索引内容时，Sync 会在后台重建索引并换上，不需要其他操作。没有版本号和发布：wiki 运行最新的 `main`，那里的每个提交都通过了 CI。
+拉取最新的 `main`，在扩展目录（使用合并插件时在 MediaWiki 目录）运行 `composer update --no-dev`，Sync 照常从任务队列或 cron 运行。更新改变了索引内容时，Sync 会在后台重建索引并换上，不需要其他操作。没有版本号和发布：wiki 运行最新的 `main`，那里的每个提交都通过了 CI。
 
-卸载时，删除 `wfLoadExtension` 和 `$wgSearchType` 两行以及 cron 条目，再从 Meilisearch 删除本 wiki 的索引：`<前缀>_pages`、`<前缀>_sections`、`<前缀>_meta` 和 `<前缀>_misses`，以及存在时的 `<前缀>_pages_next` 和 `<前缀>_sections_next`。同一台服务器上其他 wiki 的前缀可能以相同的字符开头，所以要按这些名字精确删除。如果 `$wgMeiliSearchFallback` 是关闭的，之后运行 `php maintenance/run.php rebuildtextindex`，因为数据库搜索索引没有保持更新。
+卸载时，删除 `wfLoadExtension` 和 `$wgSearchType` 两行以及添加过的 cron 条目，再从 Meilisearch 删除本 wiki 的索引：`<前缀>_pages`、`<前缀>_sections`、`<前缀>_meta` 和 `<前缀>_misses`，以及存在时的 `<前缀>_pages_next` 和 `<前缀>_sections_next`。同一台服务器上其他 wiki 的前缀可能以相同的字符开头，所以要按这些名字精确删除。如果 `$wgMeiliSearchFallback` 是关闭的，之后运行 `php maintenance/run.php rebuildtextindex`，因为数据库搜索索引没有保持更新。
 
 ## 参与贡献
 

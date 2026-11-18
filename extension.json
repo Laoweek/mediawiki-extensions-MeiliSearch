@@ -63,12 +63,17 @@
 		"MeiliSearchRecordMisses": {
 			"value": true,
 			"description": "Record searches that found nothing, for Special:SearchMisses."
+		},
+		"MeiliSearchSyncJobs": {
+			"value": true,
+			"description": "Run Sync from the job queue when it has work, so the wiki needs no cron entry for the Sync script. Searches, edits and the status report queue the jobs."
 		}
 	},
 	"ServiceWiringFiles": [
 		"includes/ServiceWiring.php"
 	],
 	"JobClasses": {
+		"meiliSearchSync": "MediaWiki\\Extension\\MeiliSearch\\Job\\SyncJob",
 		"meiliSearchUpdate": "MediaWiki\\Extension\\MeiliSearch\\Job\\UpdateJob"
 	},
 	"HookHandlers": {
@@ -77,7 +82,8 @@
 			"services": [
 				"MeiliSearch.Indexer",
 				"RedirectLookup",
-				"RevisionLookup"
+				"RevisionLookup",
+				"MeiliSearch.SyncTrigger"
 			]
 		},
 		"search": {

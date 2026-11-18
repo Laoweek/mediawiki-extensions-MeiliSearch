@@ -12,7 +12,8 @@ code changes, this page explains the layout and the checks.
 | `includes/Document/` | turns a page and its parser output into index documents |
 | `includes/Search/` | full-text search, query syntax, snippets, the circuit breaker |
 | `includes/Hooks/` | indexing on edits, Enter (near match), descriptions, recorded misses |
-| `maintenance/Sync.php` | builds, swaps and repairs the indexes, run from cron |
+| `includes/Sync/` | Sync, which builds, swaps and repairs the indexes, and the check that queues it as a job |
+| `maintenance/Sync.php` | runs Sync from cron or by hand |
 | `maintenance/EvaluateSearch.php` | scores search against a list of queries and expected pages |
 | `tests/e2e/` | the end-to-end test and its made-up English and Chinese wikis |
 | `scripts/lint.sh` | the static checks |

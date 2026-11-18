@@ -4,6 +4,7 @@ namespace MediaWiki\Extension\MeiliSearch\Hooks;
 
 use MediaWiki\Deferred\LinksUpdate\LinksTable;
 use MediaWiki\Extension\MeiliSearch\Indexer;
+use MediaWiki\Extension\MeiliSearch\Sync\SyncTrigger;
 use MediaWiki\Hook\LinksUpdateCompleteHook;
 use MediaWiki\Hook\PageMoveCompleteHook;
 use MediaWiki\Hook\UploadCompleteHook;
@@ -33,11 +34,18 @@ class IndexHooks implements
 	private Indexer $indexer;
 	private RedirectLookup $redirectLookup;
 	private RevisionLookup $revisionLookup;
+	private SyncTrigger $syncTrigger;
 
-	public function __construct( Indexer $indexer, RedirectLookup $redirectLookup, RevisionLookup $revisionLookup ) {
+	public function __construct(
+		Indexer $indexer,
+		RedirectLookup $redirectLookup,
+		RevisionLookup $revisionLookup,
+		SyncTrigger $syncTrigger
+	) {
 		$this->indexer = $indexer;
 		$this->redirectLookup = $redirectLookup;
 		$this->revisionLookup = $revisionLookup;
+		$this->syncTrigger = $syncTrigger;
 	}
 
 	public function onLinksUpdateComplete( $linksUpdate, $ticket ) {
@@ -45,6 +53,8 @@ class IndexHooks implements
 		if ( !$pageId ) {
 			return;
 		}
+		// On a wiki without cron, edits keep Sync going, for example after a schema change.
+		$this->syncTrigger->queueIfDue();
 		// The document builder reads the page row and removes the documents of a redirect.
 		$this->indexer->indexAfterSend( $pageId, $linksUpdate->getParserOutput() );
 		$relinked = array_merge(

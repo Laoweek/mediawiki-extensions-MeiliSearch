@@ -82,7 +82,9 @@ The `state` document in `<prefix>_meta` is how Sync and the web servers agree on
 | `schema` | Schema hash of the active indexes |
 | `ready` | Whether the active indexes are complete and searchable |
 | `building` | `null`, or the running build: `schema`, `cursor` (last page ID done), `total`, `done`, `failed`, `started`, and `createdAt`, which tells a later run whether a killed run already swapped |
+| `swappedAt` | `null`, or the Unix time of a swap whose old indexes, now under the `_next` names, Sync has not deleted yet |
 | `lastSync`, `lastReconcile` | Unix times |
+| `reconcileCursor` | `null`, or the last page ID that a paused reconcile got to |
 | `lastError` | The last error of Sync |
 | `failedSchema` | The schema of a build that the failed-build guard abandoned |
 
@@ -188,6 +190,8 @@ Keywords the parser does not handle, such as `insource:`, `hastemplate:` or `mor
 | `PageDeleteComplete` | Removes the page's documents after the response is sent. If the page was a redirect, queues its target |
 | `PageMoveComplete` | Queues the moved page, and its target when the moved page is a redirect |
 | `UploadComplete` | Queues the file page, because a new file version changes `file_text` |
+
+`LinksUpdateComplete` also checks whether Sync has work and queues a `meiliSearchSync` job if so, as searches and the status report do. [From the job queue](operations.md#from-the-job-queue) describes when.
 
 `includes/Indexer.php` writes to the indexes that the cached state names. Before the first build starts it writes nothing, because that build indexes every page. Once a build has started it writes to the active indexes, and during a build to the `_next` indexes as well, so no edit is lost by the swap.
 
