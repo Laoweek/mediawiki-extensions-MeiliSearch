@@ -36,6 +36,7 @@
 		{ "id": "F13", "about": "a typo in a word of four letters", "query": "lumn harbor", "first": "Lumen Harbor", "suggestion": "lumen harbor" },
 		{ "id": "F14", "about": "the page named with the typed accents before a more linked page named without them", "query": "Lumière Hall", "first": "Lumière Hall" },
 		{ "id": "F15", "about": "the words of a title in other forms, with stemming", "query": "gilded workshops", "first": "Gilding Workshop" },
+		{ "id": "F16", "about": "a stem does not match a name that is one typo from it", "query": "gilded workshops", "absent": [ "Weavers Guild" ] },
 		{ "id": "K12", "about": "Did you mean keeps the keywords", "query": "quorvexil brindlewood hastemplate:\"Lumen Harbor navigation\"", "suggestion": "Brindlewood Library hastemplate:\"Lumen Harbor navigation\"" }
 	],
 	"prefix": { "id": "F7", "query": "coastal prefix:Copper", "plain_query": "coastal", "prefix": "Copper" },

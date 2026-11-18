@@ -900,9 +900,10 @@ meili_settled() {
   [[ -n $uid ]] && poll 30 meili_task_succeeded "$uid"
 }
 
-# Right after an upgrade, until Sync has rebuilt the index, the new code searches an index built by
-# the old one. An index without the name_loose_keys filter or the name_stems attribute must still
-# answer from Meilisearch.
+# Right after an upgrade or a change of settings, until Sync has rebuilt the index, the code searches
+# an index built for other settings. An index without the name_loose_keys filter, the name_stems
+# attribute, or another attribute the settings make searchable (file_text here) must still answer
+# from Meilisearch.
 check_index_from_before() {
   local item query first stems_query filterable searchable queries
   item=$(jq -c '.index_from_before // empty' "$CASES")
@@ -922,8 +923,8 @@ check_index_from_before() {
     "$(jq -c '[.[] | .attributePatterns -= ["name_loose_keys"]]' <<<"$filterable")")" ||
     problem "could not remove name_loose_keys from the filterable attributes"
   meili_settled "$(meili PUT "/indexes/$PAGES_INDEX/settings/searchable-attributes" --data \
-    "$(jq -c '. - ["name_stems"]' <<<"$searchable")")" ||
-    problem "could not remove name_stems from the searchable attributes"
+    "$(jq -c '. - ["name_stems", "file_text"]' <<<"$searchable")")" ||
+    problem "could not remove name_stems and file_text from the searchable attributes"
   api action=query list=search "srsearch=$query" srlimit=10 srprop=
   expect_http 200
   expect_backend meilisearch
@@ -939,7 +940,7 @@ check_index_from_before() {
     problem "could not restore the filterable attributes"
   meili_settled "$(meili PUT "/indexes/$PAGES_INDEX/settings/searchable-attributes" --data "$searchable")" ||
     problem "could not restore the searchable attributes"
-  finish "upgrade: an index without name_loose_keys and name_stems still answers $queries from Meilisearch, '$first' first"
+  finish "upgrade: an index without name_loose_keys, name_stems and file_text still answers $queries from Meilisearch, '$first' first"
 }
 
 check_fallback() {

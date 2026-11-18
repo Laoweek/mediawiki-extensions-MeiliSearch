@@ -31,16 +31,16 @@ class FullTextSearcher {
 	private IndexNames $indexNames;
 	/** @var array{locales?: string[]} */
 	private array $locales;
-	/** @var string[]|null */
+	/** @var string[]|null Null to name no attributes */
 	private ?array $defaultSearchOn;
 
 	/**
 	 * @param Client $client
 	 * @param IndexNames $indexNames
 	 * @param string|null $locale
-	 * @param string[]|null $defaultSearchOn Schema::defaultSearchOn()
+	 * @param string[] $defaultSearchOn Schema::defaultSearchOn()
 	 */
-	public function __construct( Client $client, IndexNames $indexNames, ?string $locale, ?array $defaultSearchOn ) {
+	public function __construct( Client $client, IndexNames $indexNames, ?string $locale, array $defaultSearchOn ) {
 		$this->client = $client;
 		$this->indexNames = $indexNames;
 		$this->locales = $locale === null ? [] : [ 'locales' => [ $locale ] ];
@@ -52,7 +52,7 @@ class FullTextSearcher {
 	 *
 	 * @param string $text Query text
 	 * @param string[] $filters Filter expressions, all of which must match
-	 * @param string[]|null $searchOn Attributes to search, or null for all searchable ones
+	 * @param string[]|null $searchOn Attributes to search, or null for the default ones
 	 * @param int $offset
 	 * @param int $limit
 	 * @param string[] $sort Meilisearch sort, strict only without query text
@@ -67,6 +67,38 @@ class FullTextSearcher {
 	public function search(
 		string $text, array $filters, ?array $searchOn, int $offset, int $limit, array $sort = [],
 		array $nameKeys = [], array $stems = []
+	): array {
+		return $this->withDefaultSearchOn( fn () => $this->rankedSearch(
+			$text, $filters, $searchOn, $offset, $limit, $sort, $nameKeys, $stems ) );
+	}
+
+	/**
+	 * Runs a search with the default attributes, and again without naming any when the index
+	 * rejects them: until Sync has swapped in its rebuild, an index may lack an attribute that
+	 * the settings now make searchable.
+	 *
+	 * @param callable(): array $search
+	 * @return array What $search returns
+	 * @throws MeiliSearchException
+	 */
+	private function withDefaultSearchOn( callable $search ): array {
+		try {
+			return $search();
+		} catch ( MeiliSearchException $e ) {
+			if ( $this->defaultSearchOn === null || $e->getMeiliCode() !== 'invalid_search_attributes_to_search_on' ) {
+				throw $e;
+			}
+		}
+		$this->defaultSearchOn = null;
+		return $search();
+	}
+
+	/**
+	 * @see search()
+	 */
+	private function rankedSearch(
+		string $text, array $filters, ?array $searchOn, int $offset, int $limit, array $sort, array $nameKeys,
+		array $stems
 	): array {
 		$query = $this->pageQuery( $text, $filters, $searchOn );
 		if ( $sort ) {
@@ -149,7 +181,8 @@ class FullTextSearcher {
 		$queries[] = [ 'indexUid' => $index ] + StemmedNames::query( $query, $stems, $window );
 		$optional = array_merge( ExactNames::optional( $queries ), [ count( $queries ) - 1 ] );
 		$results = ( new MultiSearch( $this->client ) )->run( $queries, $optional, Client::SEARCH_TIMEOUT );
-		$stemmedHits = array_pop( $results )['hits'];
+		$stemmed = array_pop( $results );
+		$stemmedHits = $stemmed['hits'];
 		$response = array_pop( $results );
 		$exactHits = ExactNames::merge( $results );
 
@@ -161,8 +194,12 @@ class FullTextSearcher {
 			$window
 		);
 		$hits = array_slice( array_merge( $exactHits, $others ), $offset, $limit );
+		// Counted over the whole stemmed list, so the total does not grow from page to page. A
+		// page that the main search finds beyond the fetched hits is counted twice.
 		$mainIds = array_flip( array_column( $response['hits'], 'id' ) );
-		$stemmedOnly = count( array_filter( $others, static fn ( array $hit ) => !isset( $mainIds[$hit['id']] ) ) );
+		$stemmedOnly = count( array_filter( $stemmedHits, static fn ( array $hit ) =>
+			!isset( $mainIds[$hit['id']] ) && !isset( $exactIds[$hit['id']] )
+		) ) + max( 0, (int)( $stemmed['estimatedTotalHits'] ?? 0 ) - count( $stemmedHits ) );
 		return [
 			'hits' => $hits,
 			'snippets' => $this->snippets( $text, array_column( $hits, 'id' ) ),
@@ -188,6 +225,16 @@ class FullTextSearcher {
 	 * @throws MeiliSearchException
 	 */
 	public function searchSorted(
+		string $text, array $filters, ?array $searchOn, string $field, bool $descending, int $offset, int $limit
+	): array {
+		return $this->withDefaultSearchOn( fn () => $this->sortedSearch(
+			$text, $filters, $searchOn, $field, $descending, $offset, $limit ) );
+	}
+
+	/**
+	 * @see searchSorted()
+	 */
+	private function sortedSearch(
 		string $text, array $filters, ?array $searchOn, string $field, bool $descending, int $offset, int $limit
 	): array {
 		$query = [

@@ -66,8 +66,12 @@ class Schema {
 				// Among matches that are equally good by every other rule, the most linked page first.
 				'links:desc',
 			],
-			// Initials are abbreviations, so a typo in them stands for some other name.
-			'typoTolerance' => self::TYPO_TOLERANCE + [ 'disableOnAttributes' => [ 'name_initials' ] ],
+			// Initials are abbreviations, so a typo in them stands for some other name. A typo in a
+			// stem would stand for some other word.
+			'typoTolerance' => self::TYPO_TOLERANCE + [ 'disableOnAttributes' => array_merge(
+				[ 'name_initials' ],
+				$this->languageProfile->stemsNames() ? [ StemmedNames::ATTRIBUTE ] : []
+			) ],
 			'filterableAttributes' => [ [
 				// title_key also serves STARTS WITH, which needs only equality.
 				'attributePatterns' => [
@@ -83,13 +87,11 @@ class Schema {
 	}
 
 	/**
-	 * @return string[]|null The attributes a search of the pages index covers when it names
-	 *  none, or null for all searchable ones. With stems, all but the stems
+	 * @return string[] The attributes a search of the pages index covers when it names none:
+	 *  every searchable one but the stems. Also without stemming, because an index built with
+	 *  stems keeps them first until Sync has swapped in its rebuild.
 	 */
-	public function defaultSearchOn(): ?array {
-		if ( !$this->languageProfile->stemsNames() ) {
-			return null;
-		}
+	public function defaultSearchOn(): array {
 		$searchable = $this->pageSettings()['searchableAttributes'];
 		return array_values( array_diff( $searchable, [ StemmedNames::ATTRIBUTE ] ) );
 	}

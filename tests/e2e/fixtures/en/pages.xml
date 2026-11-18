@@ -490,6 +490,19 @@ Navigation box for places in Lumen Harbor. Add it to the end of a page about a p
     </revision>
   </page>
   <page>
+    <title>Weavers Guild</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-26T11:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Weavers Guild''' keeps the looms of the old mill running on market days.</text>
+    </revision>
+  </page>
+  <page>
     <title>Lumière Hall</title>
     <ns>0</ns>
     <revision>

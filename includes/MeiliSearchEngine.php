@@ -230,7 +230,9 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		SearchResultSet $resultSet, ParsedQuery $parsed, array $found, string $namespacePrefix
 	): void {
 		$formatted = [];
-		foreach ( array_slice( $found['hits'], 0, self::CORRECTION_HITS ) as $hit ) {
+		// A page found only by its stems highlights the stems, not the words as typed.
+		$typedMatches = array_filter( $found['hits'], static fn ( array $hit ) => empty( $hit['stemmed'] ) );
+		foreach ( array_slice( $typedMatches, 0, self::CORRECTION_HITS ) as $hit ) {
 			foreach ( [ 'title', 'display_title', 'redirects', 'category' ] as $field ) {
 				$formatted = array_merge( $formatted, (array)( $hit['_formatted'][$field] ?? [] ) );
 			}
