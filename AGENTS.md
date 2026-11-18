@@ -14,16 +14,19 @@ and a fallback to the database search.
 
 - **Content agnostic.** No code, default or message may assume a particular wiki, category,
   template or language. Site-specific choices are settings. The fixtures in
-  `tests/e2e/fixtures/` are made up and stay that way.
+  `tests/e2e/fixtures/` are made up and stay that way. `dev/` is exempt: it measures the
+  extension on real Wikipedia data on purpose.
 - **Search never breaks the wiki.** Every Meilisearch call has a timeout and a fallback.
 - **No manual steps for operators.** Changes to documents or index settings change the schema
   hash, so Sync rebuilds by itself.
-- **The README's key is tested.** `tests/e2e/run.sh` creates the wiki's Meilisearch key with the
-  same actions as README.md, Install. Change both together.
+- **The README's key is tested.** `tests/e2e/run.sh` and `dev/corpus/load.sh` create the wiki's
+  Meilisearch key with the same actions as README.md, Install. Change all three together.
 
 ## Done means green
 
-Needs Docker, curl and jq.
+Needs Docker, curl, jq and bash 4.4 or later (on macOS, Homebrew's bash). To run beside another
+e2e run, set `E2E_NAME`, `E2E_MW_PORT` and `E2E_MEILI_PORT`, and set `MEDIAWIKI_TEST_IMAGE`, such
+as `mediawiki:1.46`, to test another MediaWiki release.
 
 | You changed | Run | Pass |
 | --- | --- | --- |
