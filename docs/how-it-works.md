@@ -156,7 +156,7 @@ MediaWiki first looks for a page with the exact title or a simple change of case
 
 A code key is made from one word of two or more characters that contains a digit, in lower case after NFKC, with its separators kept, so `74` does not find "7-4". A heading gets a code key from its first word, and only when the heading has more than one word. A heading of a single character, such as a glossary letter, gets no whole-heading key.
 
-Lookups use the 0.5-second timeout and are skipped while the circuit breaker is open or the index is not ready. A failed lookup trips the breaker, and MediaWiki's own rules still apply.
+Lookups use the 0.5-second timeout and are skipped while the circuit breaker is open or the index is not ready. A failed lookup counts as a failure for the breaker, as described in [Fallback and the circuit breaker](operations.md#fallback-and-the-circuit-breaker), and MediaWiki's own rules still apply.
 
 ### Language handling
 

@@ -28,7 +28,7 @@
 
 - 不需要手动管理索引，也不需要 cron 条目。Sync 会创建并构建索引，在设置或扩展变化时于后台重建，不中断搜索地换上新索引，并修复偏差。搜索或编辑发现它有工作时，它在 MediaWiki 的任务队列中以每次 20 秒的任务运行。大型 wiki 可以用 cron 运行 `maintenance/run.php MeiliSearch:Sync`，做同样的工作，每次最多 4 分钟。每次运行在主机内存不足时都会提前停止，下一次运行接着做。
 - `Special:SearchStatus` 和 `api.php?action=query&meta=meilisearchstatus` 显示搜索是否正常以及原因：服务器版本和延迟、构建进度、文档数与页面数的对比、最近一次同步和最近一次错误。
-- Meilisearch 宕机或变慢时，搜索由没有本扩展时 MediaWiki 会用的数据库搜索来回答。失败一次后，断路器在 30 秒内不再尝试，所以出故障的服务器不会拖慢每一次搜索。由任一后端回答的搜索响应都带有响应头 `X-Search-Backend: meilisearch` 或 `X-Search-Backend: database`，每次回退都记录到 `MeiliSearch` 日志频道。
+- Meilisearch 宕机或变慢时，搜索由没有本扩展时 MediaWiki 会用的数据库搜索来回答。服务器无法连接或出错时，或者 30 秒内有 3 个请求超时时，断路器在 30 秒内不再尝试，所以出故障的服务器不会拖慢每一次搜索，而繁忙的服务器偶尔一次回答迟了也不会让搜索全部切走。由任一后端回答的搜索响应都带有响应头 `X-Search-Backend: meilisearch` 或 `X-Search-Backend: database`，每次回退都记录到 `MeiliSearch` 日志频道。
 - `maintenance/run.php MeiliSearch:EvaluateSearch --file=queries.tsv` 按一份查询及其应找到的页面的清单，为搜索建议、全文搜索和回车打分，用来衡量设置改动的效果。
 
 [docs/operations.md](docs/operations.md) 讲生产环境的运行，[docs/how-it-works.md](docs/how-it-works.md) 讲索引、排序和扩展点（英文）。

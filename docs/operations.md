@@ -177,7 +177,7 @@ Each web server collects the report at most once every 30 seconds and shows the 
 |---|---|---|
 | `unreachable` | Asking the server for its version failed: no connection, a timeout, or an HTTP error such as a rejected key | Check that Meilisearch runs, and check `$wgMeiliSearchUrl` and `$wgMeiliSearchApiKey`. The "Server error" row has the message |
 | `search-failed` | The index is ready, but an empty test search on `<prefix>_pages` failed | Read the "Server error" row. If the index is gone, the next Sync run rebuilds it |
-| `slow` | The test search took more than 500 ms | Check the load on the Meilisearch host. Suggestions give up after 500 ms, and each failure trips the breaker |
+| `slow` | The test search took more than 500 ms | Check the load on the Meilisearch host. Suggestions give up after 500 ms, and 3 timeouts within 30 seconds trip the breaker |
 | `not-ready` | No complete index exists yet, usually because the first full build has not finished | Let Sync run until the build finishes. If no build is shown, read "Last error" |
 | `breaker-open` | A search on this web server failed in the last 30 seconds | Find the failure in the `MeiliSearch` log. The breaker closes by itself |
 | `schema-outdated` | The active schema differs from the expected one and no build runs | Run Sync. If "Last error" names a failed build, fix the cause and run Sync with `--rebuild` |
@@ -197,7 +197,7 @@ Meilisearch cannot answer when the breaker is open, the index is not ready, the 
 
 `$wgMeiliSearchFallback` also decides whether MediaWiki keeps its database search index current on every edit. If it was off and you turn it on, run `php maintenance/run.php rebuildtextindex` once, because that index is out of date.
 
-The circuit breaker trips when a search request to Meilisearch fails, unless Meilisearch rejected the request with an error code starting with `invalid_`, so one malformed query cannot switch searches off. While it is open, searches on that web server skip Meilisearch for 30 seconds, then the next search tries again.
+The circuit breaker trips when a search request to Meilisearch fails, unless Meilisearch rejected the request with an error code starting with `invalid_`, so one malformed query cannot switch searches off. A request that runs out of time trips it only when it is the third such request on that web server within 30 seconds: a busy server, for example one that indexes a build, answers a request late now and then, and that request alone falls back. A connection attempt that times out before the request's own time is up counts as a server that cannot be reached. One search can make several requests, such as Enter's name and section lookups, so on a server that hangs the breaker opens within the first search or two. While it is open, searches on that web server skip Meilisearch for 30 seconds, then the next search tries again.
 
 The breaker lives in MediaWiki's local server cache, keyed by the index prefix, so each web server has its own breaker. Writes, Sync and the status page never trip it.
 

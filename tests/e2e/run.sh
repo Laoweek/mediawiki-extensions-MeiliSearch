@@ -848,6 +848,47 @@ backend_is() {
   [[ $(backend) == "$1" ]]
 }
 
+# A busy server answers a request late now and then. That request falls back alone: only repeated
+# timeouts open the breaker, while a server that cannot be reached opens it at once (check_fallback).
+check_slow_server() {
+  local completion
+  completion=$(jq -r '.completion[0].query' "$CASES")
+  docker pause "$MEILI" >/dev/null
+  api action=opensearch "search=$completion" limit=10
+  docker unpause "$MEILI" >/dev/null
+  expect_http 200
+  expect_backend database
+  api action=opensearch "search=$completion" limit=10
+  expect_http 200
+  expect_backend meilisearch
+  finish "breaker: one suggestion request that times out falls back alone, the next answers from Meilisearch"
+}
+
+# A server that cannot be reached opens the breaker at once. An address on the Docker network
+# that no container holds makes the connection itself time out, unlike check_slow_server.
+check_unreachable_server() {
+  local completion unused started
+  completion=$(jq -r '.completion[0].query' "$CASES")
+  unused=$(docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' "$NETWORK" |
+    awk -F. '{ print $1 "." $2 "." $3 ".250" }')
+  docker exec "$MW" sh -c "cp /etc/hosts /tmp/hosts.e2e && echo '$unused $MEILI' >>/etc/hosts"
+  api action=opensearch "search=$completion" limit=10
+  docker exec "$MW" sh -c 'cat /tmp/hosts.e2e >/etc/hosts'
+  expect_http 200
+  expect_backend database
+  api action=opensearch "search=$completion" limit=10
+  expect_http 200
+  expect_backend database
+  finish "breaker: one suggestion request that cannot connect opens the breaker, the next answers from the database"
+
+  started=$SECONDS
+  if poll 45 backend_is meilisearch "$completion"; then
+    pass "breaker: search is back on Meilisearch $((SECONDS - started)) s after the server could be reached"
+  else
+    fail "breaker" "search still answers from '$(backend)' 45 s after the server could be reached"
+  fi
+}
+
 meili_task_succeeded() {
   [[ $(meili GET "/tasks/$1" | jq -r .status) == succeeded ]]
 }
@@ -1151,6 +1192,8 @@ check_delete
 check_misses
 check_miss_resolved
 check_link_counts
+check_slow_server
+check_unreachable_server
 check_index_from_before
 check_fallback
 check_schema_inputs
