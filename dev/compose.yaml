@@ -1,0 +1,64 @@
+# Local development wikis for the MeiliSearch extension, see README.md in this directory.
+# Every password and key below is a fixed development default, not a secret.
+name: meilisearch-dev
+
+x-wiki: &wiki
+  build: ./mediawiki
+  image: meilisearch-dev/mediawiki:1.43
+  depends_on: [db, meilisearch]
+  environment:
+    # The installer writes LocalSettings.php into the wiki's volume, so it survives new containers.
+    MW_CONFIG_FILE: /var/www/data/LocalSettings.php
+  restart: unless-stopped
+
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DEV_DB_ROOT_PASSWORD:-dev-root-password-not-a-secret}
+    command:
+      - --innodb-buffer-pool-size=2G
+      - --innodb-log-file-size=1G
+      - --innodb-flush-log-at-trx-commit=2
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      retries: 30
+    restart: unless-stopped
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.57.0
+    environment:
+      MEILI_MASTER_KEY: ${DEV_MEILI_MASTER_KEY:-dev-master-key-not-a-secret}
+      MEILI_NO_ANALYTICS: "true"
+    ports:
+      - 127.0.0.1:7710:7700
+    volumes:
+      - meilisearch:/meili_data
+    restart: unless-stopped
+
+  wiki-en:
+    <<: *wiki
+    ports:
+      - 127.0.0.1:8090:80
+    volumes:
+      - ${MEILISEARCH_EXT_DIR:-..}:/var/www/html/extensions/MeiliSearch:ro
+      - ./mediawiki:/srv/dev:ro
+      - wiki-en:/var/www/data
+
+  wiki-zh:
+    <<: *wiki
+    ports:
+      - 127.0.0.1:8091:80
+    volumes:
+      - ${MEILISEARCH_EXT_DIR:-..}:/var/www/html/extensions/MeiliSearch:ro
+      - ./mediawiki:/srv/dev:ro
+      - wiki-zh:/var/www/data
+
+volumes:
+  db:
+  meilisearch:
+  wiki-en:
+  wiki-zh:

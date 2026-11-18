@@ -11,12 +11,12 @@ The extension knows nothing about any particular wiki. Everything it indexes com
 | Surface | Behaviour |
 |---|---|
 | Search box suggestions in every skin, and link dialogs in VisualEditor and WikiEditor | Matches any word of a title, redirect or display title as you type, with typo tolerance. When a redirect matched, the suggestion is the redirect, so skins show "redirected from". Language variants (for example traditional and simplified Chinese) and, on Chinese wikis, pinyin and pinyin initials work in one request |
-| Enter in the search box | Goes straight to the page when the text names exactly one page after ignoring case, character width, spaces, punctuation and script variant. Otherwise goes to a section when the text is its heading, or the code its heading starts with (`7-4` for a heading "7-4 Night crossing"), on exactly one page. Otherwise shows results |
-| Special:Search | One ranked list. Each result says why it matched, "(redirect from X)" or "(section Y)" with a link to that section, and the snippet comes from the matching section. Sorting by last edit or creation date. "Did you mean" from page names when nothing matched |
-| Search syntax | `"exact phrase"`, `-exclude`, `intitle:`, `incategory:` (repeatable), `prefix:`, namespace prefixes such as `Help:`, and `all:` |
+| Enter in the search box | Goes straight to the page when the text names exactly one page after ignoring case, character width, spaces, punctuation, script variant and the accents of Latin letters (`miguel bose` finds "Miguel Bosé"). Otherwise goes to a section when the text is its heading, or the code its heading starts with (`7-4` for a heading "7-4 Night crossing"), on exactly one page. Otherwise shows results |
+| Special:Search | One ranked list. Each result says why it matched, "(redirect from X)" or "(section Y)" with a link to that section, and the snippet comes from the matching section. Sorting by last edit or creation date. "Did you mean" with the misspelled words corrected when results matched only through a typo, and from page names when nothing matched |
+| Search syntax | `"exact phrase"`, `-exclude`, `intitle:`, `prefix:`, namespace prefixes such as `Help:`, `all:`, and the filters `incategory:`, `hastemplate:`, `linksto:`, `subpageof:`, `inlanguage:` and `contentmodel:`, which combine with each other and, except `subpageof:`, can be negated with `-` |
 | APIs | `list=search` (every `srwhat` value except `title`), `opensearch`, `list=prefixsearch`, and the REST endpoints `search/title` and `search/page` |
 
-Ranking puts name matches first, then headings, the opening paragraph, categories, body text and auxiliary text such as tables and captions. Among equally good matches, pages in categories you rank higher win (`$wgMeiliSearchCategoryRanks`), and disambiguation pages marked with [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator)'s `__DISAMBIG__` come last.
+Ranking puts a page whose title or redirect is exactly the query first, ignoring case, character width, spaces and punctuation, then other name matches, then headings, the opening paragraph, categories, body text and auxiliary text such as tables and captions. Among equally good matches, pages in categories you rank higher win (`$wgMeiliSearchCategoryRanks`), and disambiguation pages marked with [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator)'s `__DISAMBIG__` come last. When that still leaves a tie, the page more pages link to comes first, so of the titles that start with what a reader typed, the most linked one is suggested first.
 
 ## What editors get
 
@@ -26,9 +26,9 @@ Ranking puts name matches first, then headings, the opening paragraph, categorie
 
 ## What operators get
 
-- No manual index management. `maintenance/run.php MeiliSearch:Sync` from cron every few minutes creates the indexes, builds them, rebuilds them in the background when settings or the extension change, swaps the new index in without a search outage, and repairs drift. Each run stops after 4 minutes or when the host runs low on memory, and the next run continues.
+- No manual index management and no cron entry needed. Sync creates the indexes, builds them, rebuilds them in the background when settings or the extension change, swaps the new index in without a search outage, and repairs drift. It runs from MediaWiki's job queue in 20-second jobs when searches or edits find work for it. On large wikis, `maintenance/run.php MeiliSearch:Sync` from cron does the same in runs of up to 4 minutes. Every run stops early when the host runs low on memory, and the next run continues.
 - `Special:SearchStatus` and `api.php?action=query&meta=meilisearchstatus` show whether search is healthy and why not: server version and latency, build progress, document counts against page counts, the last sync and the last error.
-- When Meilisearch is down or slow, searches are answered by the database search MediaWiki would use without this extension. A circuit breaker stops trying for 30 seconds after a failure, so a broken server does not slow every search down. Every search answered by either backend carries the header `X-Search-Backend: meilisearch` or `X-Search-Backend: database`, and every fallback is logged to the `MeiliSearch` log channel.
+- When Meilisearch is down or slow, searches are answered by the database search MediaWiki would use without this extension. A circuit breaker stops trying for 30 seconds when the server cannot be reached or fails, or after 3 of its requests time out within 30 seconds, so a broken server does not slow every search down while one late answer from a busy server does not switch searches off. Every search answered by either backend carries the header `X-Search-Backend: meilisearch` or `X-Search-Backend: database`, and every fallback is logged to the `MeiliSearch` log channel.
 - `maintenance/run.php MeiliSearch:EvaluateSearch --file=queries.tsv` scores suggestions, full text and Enter against a list of queries and the pages they should find, so the effect of a settings change can be measured.
 
 [docs/operations.md](docs/operations.md) covers running it in production. [docs/how-it-works.md](docs/how-it-works.md) explains the indexes, ranking and extension points.
@@ -40,9 +40,10 @@ Ranking puts name matches first, then headings, the opening paragraph, categorie
 | MediaWiki | 1.43 (LTS), 1.45 and 1.46, each tested in CI |
 | PHP | What your MediaWiki version requires (8.1 or later for 1.43) |
 | Meilisearch | 1.56 or later. CI tests 1.56 and the newest release |
-| Composer | To install the one dependency, [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) |
+| Composer | To install the dependencies, [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) and [`wamania/php-stemmer`](https://packagist.org/packages/wamania/php-stemmer) |
 | APCu | The PHP extension, strongly recommended. The circuit breaker and the cached index state live in it. Without it, while the server hangs every search waits for request timeouts of up to 2 seconds each |
-| A scheduler | cron, a systemd timer or similar, to run the Sync script every few minutes |
+| A job runner | MediaWiki's job queue runs Sync. By default it runs a job after each page view, so nothing needs to be set up |
+| A scheduler, optional | cron, a systemd timer or similar, to run the Sync script every few minutes. Recommended for wikis with more than 10,000 pages |
 
 The wiki's web servers and maintenance hosts must reach Meilisearch over HTTP. Browsers never talk to Meilisearch.
 
@@ -95,19 +96,21 @@ The wiki's web servers and maintenance hosts must reach Meilisearch over HTTP. B
    $wgMeiliSearchApiKey = 'the key from step 2';
    ```
 
-   Keep the key out of anything public, as you do with `$wgSecretKey`. If you read it from an environment variable instead, make sure that variable is set for the web server (PHP-FPM clears the environment by default) and for cron, which runs the Sync script.
+   Keep the key out of anything public, as you do with `$wgSecretKey`. If you read it from an environment variable instead, make sure that variable is set for the web server (PHP-FPM clears the environment by default) and for maintenance scripts, including those that cron runs.
 
-5. Run the Sync script once by hand to see it work, then add it to the crontab of the user that runs maintenance scripts:
+5. Build the index. The first search or edit queues a Sync job, and the job queue builds the index from there. To see it work, or to build it at once, run the Sync script by hand:
 
    ```sh
    php maintenance/run.php MeiliSearch:Sync
    ```
 
+6. Optionally, run the Sync script from cron. It is recommended for wikis with more than 10,000 pages, and for wikis whose job queue runs only from cron anyway (`$wgJobRunRate = 0`). Add it to the crontab of the user that runs maintenance scripts:
+
    ```
    */5 * * * * php /path/to/mediawiki/maintenance/run.php MeiliSearch:Sync
    ```
 
-Until the first build finishes, searches use the database search. `Special:SearchStatus` shows the progress. On a large wiki the first build takes several runs.
+Until the first build finishes, searches use the database search. `Special:SearchStatus` shows the progress. On a large wiki the first build takes several runs. [docs/operations.md](docs/operations.md#sync) explains how jobs and cron share the work.
 
 ## Settings
 
@@ -120,10 +123,12 @@ Until the first build finishes, searches use the database search. `Special:Searc
 | `$wgMeiliSearchCategoryRanks` | `[]` | Category name (without namespace) to rank, 0 to 9. A page takes its highest rank, 1 when no category matches, and 0 when it is a disambiguation page (Disambiguator's `__DISAMBIG__`) |
 | `$wgMeiliSearchDescriptionProperty` | `null` | Page property shown as the description in suggestions and REST results when no other extension provides one, for example `description` |
 | `$wgMeiliSearchSettings` | `[]` | Meilisearch settings for the pages index, for example `synonyms` or `stopWords`. Each top-level key replaces the computed value of that key. The sections index, which supplies snippets, keeps its computed settings |
+| `$wgMeiliSearchStemming` | `true` | Also find pages whose names hold the query's words in another form, so `overdosing` finds "Overdose". For Catalan, Danish, Dutch, English, Finnish, French, German, Italian, Norwegian, Portuguese, Romanian, Russian, Spanish and Swedish. A match through another form counts 70% of the same match by the words as written |
 | `$wgMeiliSearchFallback` | `true` | Keep the database search index current and use it while Meilisearch is unavailable |
 | `$wgMeiliSearchRecordMisses` | `true` | Record searches that found nothing, for `Special:SearchMisses` |
+| `$wgMeiliSearchSyncJobs` | `true` | Run Sync from the job queue when it has work, so the wiki needs no cron entry. Searches, edits and the status page check for work at most every 10 seconds per web server. Set it to `false` to leave Sync to cron |
 
-Changing a setting that affects the index (`ExcludeSelectors`, `CategoryRanks`, `Settings` or the content language) makes the next Sync run build a new index in the background and swap it in when done. Searches keep using the old index until then.
+Changing a setting that affects the index (`ExcludeSelectors`, `CategoryRanks`, `Settings`, `Stemming` or the content language) makes the next Sync run build a new index in the background and swap it in when done. Searches keep using the old index until then.
 
 An example for a wiki with navigation boxes, ranked categories and a synonym:
 
@@ -135,21 +140,22 @@ $wgMeiliSearchSettings = [ 'synonyms' => [ 'nyc' => [ 'new york' ] ] ];
 
 ## Languages
 
-The content language sets the Meilisearch locale, so Chinese, Japanese, Korean and Thai text is segmented correctly and short strings are never guessed as the wrong language. Names are indexed in every variant of the language family (for example all Chinese script variants, also on a `zh-cn` wiki), and names with Chinese characters, kana or Hangul are also indexed character by character, so any part of a name finds the page. Chinese wikis get pinyin and pinyin initials for every name. Other extensions can add name forms, such as romanizations, with the `MeiliSearchNameVariants` hook ([docs/how-it-works.md](docs/how-it-works.md)).
+The content language sets the Meilisearch locale, so Chinese, Japanese, Korean and Thai text is segmented correctly and short strings are never guessed as the wrong language. Names are indexed in every variant of the language family (for example all Chinese script variants, also on a `zh-cn` wiki), and names with Chinese characters, kana or Hangul are also indexed character by character, so any part of a name finds the page. Chinese wikis get pinyin and pinyin initials for every name. Other extensions can add name forms, such as romanizations, with the `MeiliSearchNameVariants` hook ([docs/how-it-works.md](docs/how-it-works.md)). Wikis in the 14 languages that `wamania/php-stemmer` covers also find names by other forms of their words (`$wgMeiliSearchStemming`).
 
 Interface messages are available in English and simplified Chinese.
 
 ## Limits
 
-- Keywords other than those listed under Search syntax, such as `insource:`, `hastemplate:` or `morelike:`, are searched as plain words. Regular expression search is not available.
+- Keywords other than those listed under Search syntax, such as `insource:`, `morelike:` or `deepcat:`, are searched as plain words. Regular expression search is not available.
+- Each keyword takes one value. Alternatives separated by `|`, such as CirrusSearch's `incategory:A|B`, match nothing.
 - Special:Search pages through at most 1,000 results per query.
 - Each wiki searches only its own pages. There is no search across wikis.
 
 ## Updating
 
-Pull the latest `main`, run `composer update --no-dev` in the extension directory (or in the MediaWiki directory when you use the merge plugin), and let cron run Sync. When an update changes what is indexed, Sync rebuilds the index in the background and swaps it in. Nothing else is needed. There are no versions or releases: wikis run the latest `main`, and every commit there passed CI.
+Pull the latest `main`, run `composer update --no-dev` in the extension directory (or in the MediaWiki directory when you use the merge plugin), and Sync runs from the job queue or cron as usual. When an update changes what is indexed, Sync rebuilds the index in the background and swaps it in. Nothing else is needed. There are no versions or releases: wikis run the latest `main`, and every commit there passed CI.
 
-To remove the extension, delete the `wfLoadExtension` and `$wgSearchType` lines and the cron entry, then delete this wiki's indexes from Meilisearch: `<prefix>_pages`, `<prefix>_sections`, `<prefix>_meta` and `<prefix>_misses`, and `<prefix>_pages_next` and `<prefix>_sections_next` if they exist. Other wikis on the same server may use a prefix that starts the same way, so delete these names exactly. If `$wgMeiliSearchFallback` was off, run `php maintenance/run.php rebuildtextindex` afterwards, because the database search index was not kept up to date.
+To remove the extension, delete the `wfLoadExtension` and `$wgSearchType` lines and the cron entry if you added one, then delete this wiki's indexes from Meilisearch: `<prefix>_pages`, `<prefix>_sections`, `<prefix>_meta` and `<prefix>_misses`, and `<prefix>_pages_next` and `<prefix>_sections_next` if they exist. Other wikis on the same server may use a prefix that starts the same way, so delete these names exactly. If `$wgMeiliSearchFallback` was off, run `php maintenance/run.php rebuildtextindex` afterwards, because the database search index was not kept up to date.
 
 ## Contributing
 

@@ -8,6 +8,8 @@ use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
 use MediaWiki\Extension\MeiliSearch\Search\Backend;
 use MediaWiki\Extension\MeiliSearch\Search\Breaker;
+use MediaWiki\Extension\MeiliSearch\Search\Correction;
+use MediaWiki\Extension\MeiliSearch\Search\ExactNames;
 use MediaWiki\Extension\MeiliSearch\Search\Filter;
 use MediaWiki\Extension\MeiliSearch\Search\FullTextSearcher;
 use MediaWiki\Extension\MeiliSearch\Search\Highlight;
@@ -15,6 +17,7 @@ use MediaWiki\Extension\MeiliSearch\Search\ParsedQuery;
 use MediaWiki\Extension\MeiliSearch\Search\QueryParser;
 use MediaWiki\Extension\MeiliSearch\Search\SearchResult;
 use MediaWiki\Extension\MeiliSearch\Search\SearchResultSet;
+use MediaWiki\Extension\MeiliSearch\Sync\SyncTrigger;
 use MediaWiki\Language\Language;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
@@ -39,6 +42,9 @@ use Wikimedia\ObjectFactory\ObjectFactory;
  */
 class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 	/** Sort name => [ document field, descending ] */
+	/** Results whose matched words may correct a misspelled query. */
+	private const CORRECTION_HITS = 3;
+
 	private const SORTS = [
 		'last_edit_desc' => [ 'touched', true ],
 		'last_edit_asc' => [ 'touched', false ],
@@ -51,6 +57,8 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 	private IndexState $indexState;
 	private LanguageProfile $languageProfile;
 	private Breaker $breaker;
+	private SyncTrigger $syncTrigger;
+	private Schema $schema;
 	private Config $config;
 	private Language $contentLanguage;
 	private LinkBatchFactory $linkBatchFactory;
@@ -68,7 +76,9 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		$this->indexNames = $services->getService( 'MeiliSearch.IndexNames' );
 		$this->indexState = $services->getService( 'MeiliSearch.IndexState' );
 		$this->languageProfile = $services->getService( 'MeiliSearch.LanguageProfile' );
+		$this->schema = $services->getService( 'MeiliSearch.Schema' );
 		$this->breaker = $services->getService( 'MeiliSearch.Breaker' );
+		$this->syncTrigger = $services->getService( 'MeiliSearch.SyncTrigger' );
 		$this->config = $services->getMainConfig();
 		$this->contentLanguage = $services->getContentLanguage();
 		$this->linkBatchFactory = $services->getLinkBatchFactory();
@@ -184,7 +194,8 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 
 		$parsed = ( new QueryParser() )->parse( $query );
 		$filters = $this->filters( $parsed, $namespaces );
-		$searcher = new FullTextSearcher( $this->client, $this->indexNames, $this->languageProfile->locale() );
+		$searcher = new FullTextSearcher( $this->client, $this->indexNames, $this->languageProfile->locale(),
+			$this->schema->defaultSearchOn() );
 		$found = $this->find( $searcher, $parsed, $filters );
 
 		$resultSet = new SearchResultSet(
@@ -194,10 +205,48 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			$parsed->hasSyntax,
 			$found['approximate']
 		);
-		if ( $found['total'] > 0 || !$suggest ) {
+		if ( !$suggest ) {
+			return $resultSet;
+		}
+		if ( $found['total'] > 0 ) {
+			if ( $found['typos'] > 0 && $this->offset === 0 ) {
+				$this->addCorrection( $resultSet, $parsed, $found, $namespacePrefix );
+			}
 			return $resultSet;
 		}
 		return $this->addSuggestion( $resultSet, $searcher, $parsed, $filters, $namespacePrefix );
+	}
+
+	/**
+	 * Offers the query with its misspelled words corrected, when the best results matched only
+	 * through typo tolerance. The corrections are the words the best results matched.
+	 *
+	 * @param SearchResultSet $resultSet
+	 * @param ParsedQuery $parsed
+	 * @param array{hits: array[], snippets: array<int,array>} $found
+	 * @param string $namespacePrefix
+	 */
+	private function addCorrection(
+		SearchResultSet $resultSet, ParsedQuery $parsed, array $found, string $namespacePrefix
+	): void {
+		$formatted = [];
+		// A page found only by its stems highlights the stems, not the words as typed.
+		$typedMatches = array_filter( $found['hits'], static fn ( array $hit ) => empty( $hit['stemmed'] ) );
+		foreach ( array_slice( $typedMatches, 0, self::CORRECTION_HITS ) as $hit ) {
+			foreach ( [ 'title', 'display_title', 'redirects', 'category' ] as $field ) {
+				$formatted = array_merge( $formatted, (array)( $hit['_formatted'][$field] ?? [] ) );
+			}
+			$snippet = $found['snippets'][(int)$hit['id']] ?? null;
+			if ( $snippet ) {
+				$formatted[] = $snippet['heading'];
+				$formatted[] = $snippet['text'];
+			}
+		}
+		$corrected = Correction::correct( $parsed->text, $formatted );
+		if ( $corrected !== null ) {
+			$resultSet->setSuggestion(
+				$namespacePrefix . implode( ' ', array_merge( [ $corrected ], $parsed->filterKeywords ) ) );
+		}
 	}
 
 	/**
@@ -208,7 +257,8 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		$searchOn = $parsed->inTitle ? Schema::NAME_ATTRIBUTES : null;
 		$sort = self::SORTS[$this->getSort()] ?? null;
 		if ( $sort === null ) {
-			return $searcher->search( $parsed->text, $filters, $searchOn, $this->offset, $this->limit );
+			return $searcher->search( $parsed->text, $filters, $searchOn, $this->offset, $this->limit, [],
+				$this->nameKeys( $parsed->text ), $searchOn === null ? $this->stems( $parsed->text ) : [] );
 		}
 
 		[ $field, $descending ] = $sort;
@@ -231,8 +281,18 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			[ $parsed->prefix, $this->prefix ],
 			static fn ( ?string $prefix ) => $prefix !== null && trim( $prefix ) !== ''
 		);
-		foreach ( $prefixes as $prefix ) {
-			[ $titleKey, $prefixNamespace ] = $this->titleKeyPrefix( $prefix );
+		$titleKeyPrefixes = array_map( fn ( string $prefix ) => $this->titleKeyPrefix( $prefix ), $prefixes );
+		foreach ( $parsed->filters as [ 'keyword' => $keyword, 'value' => $value, 'negated' => $negated ] ) {
+			if ( $keyword === 'subpageof' ) {
+				[ $titleKey, $namespace ] = $this->titleKeyPrefix( rtrim( $value, '/' ) );
+				$titleKeyPrefixes[] = [ $titleKey . '/', $namespace ];
+				continue;
+			}
+			$filter = $this->keywordFilter( $keyword, $value );
+			$filters[] = $negated ? 'NOT ' . $filter : $filter;
+		}
+
+		foreach ( $titleKeyPrefixes as [ $titleKey, $prefixNamespace ] ) {
 			$filters[] = Filter::startsWith( 'title_key', $titleKey );
 			if ( $prefixNamespace !== null ) {
 				$namespaces = [ $prefixNamespace ];
@@ -243,12 +303,28 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		if ( $namespaceFilter !== null ) {
 			$filters[] = $namespaceFilter;
 		}
-
-		foreach ( $parsed->categories as $category ) {
-			$categoryTitle = Title::makeTitleSafe( NS_CATEGORY, $category );
-			$filters[] = Filter::equals( 'category', $categoryTitle ? $categoryTitle->getText() : $category );
-		}
 		return $filters;
+	}
+
+	private function keywordFilter( string $keyword, string $value ): string {
+		return match ( $keyword ) {
+			'incategory' => Filter::equals(
+				'category',
+				Title::makeTitleSafe( NS_CATEGORY, $value )?->getText() ?? $value
+			),
+			'hastemplate' => Filter::equals( 'templates', self::prefixedTitle( $value, NS_TEMPLATE ) ),
+			'linksto' => Filter::equals( 'outgoing_links', self::prefixedTitle( $value, NS_MAIN ) ),
+			'inlanguage' => Filter::equals( 'language', $value ),
+			'contentmodel' => Filter::equals( 'content_model', $value ),
+		};
+	}
+
+	/**
+	 * @return string The title as DocumentBuilder stores it in `templates` and `outgoing_links`,
+	 *  or the value itself when it is not a valid title
+	 */
+	private static function prefixedTitle( string $value, int $defaultNamespace ): string {
+		return Title::newFromText( $value, $defaultNamespace )?->getPrefixedText() ?? $value;
 	}
 
 	/**
@@ -373,14 +449,27 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			'attributesToSearchOn' => Schema::NAME_ATTRIBUTES,
 			'attributesToRetrieve' => [ 'id', 'namespace', 'title' ],
 			'attributesToHighlight' => [ 'title', 'display_title', 'redirects' ],
-			'offset' => $this->offset,
-			'limit' => $this->limit,
 		] + Highlight::PARAMETERS + $this->localesParameter();
 		$namespaceFilter = $this->namespaceFilter( $this->namespaces );
 		if ( $namespaceFilter !== null ) {
-			$query['filter'] = $namespaceFilter;
+			$query['filter'] = [ $namespaceFilter ];
 		}
-		$hits = $this->client->search( $this->indexNames->pages(), $query, Client::COMPLETION_TIMEOUT )['hits'];
+		$exactNames = new ExactNames( $this->client, $this->indexNames->pages() );
+		$nameKeys = $this->nameKeys( $search );
+		if ( $this->offset === 0 && ( $nameKeys[0] ?? '' ) !== '' ) {
+			$hits = $exactNames->firstPage( $query, $nameKeys, $this->limit, Client::COMPLETION_TIMEOUT )['hits'];
+		} else {
+			$exactHits = $exactNames->find( $query, $nameKeys, Client::COMPLETION_TIMEOUT );
+			$shownExact = array_slice( $exactHits, $this->offset, $this->limit );
+			$query = ExactNames::exclude( $query, $exactHits ) + [
+				'offset' => max( 0, $this->offset - count( $exactHits ) ),
+				'limit' => $this->limit - count( $shownExact ),
+			];
+			$hits = array_merge(
+				$shownExact,
+				$this->client->search( $this->indexNames->pages(), $query, Client::COMPLETION_TIMEOUT )['hits']
+			);
+		}
 
 		$suggestions = [];
 		$score = count( $hits );
@@ -405,6 +494,30 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 	}
 
 	/**
+	 * @return string[] The folded key and the loose key of the text, see ExactNames::find(). None
+	 *  when the text uses phrases or exclusions and so does not name a page
+	 */
+	private function nameKeys( string $text ): array {
+		if ( preg_match( QueryParser::PHRASE_OR_EXCLUSION, $text ) ) {
+			return [];
+		}
+		return [ $this->languageProfile->foldKey( $text ), $this->languageProfile->looseKey( $text ) ];
+	}
+
+	/**
+	 * @return string[] The stems of the query's words for StemmedNames, or none when the wiki does
+	 *  not stem names, the query has phrases or exclusions, or no word has another stem
+	 */
+	private function stems( string $text ): array {
+		if ( !$this->languageProfile->stemsNames() || preg_match( QueryParser::PHRASE_OR_EXCLUSION, $text ) ) {
+			return [];
+		}
+		$words = $this->languageProfile->words( $text );
+		$stems = $this->languageProfile->stems( $words );
+		return $stems === $words ? [] : $stems;
+	}
+
+	/**
 	 * @return string|null Why searches cannot go to Meilisearch now, or null when they can
 	 */
 	private function unavailableReason(): ?string {
@@ -412,10 +525,13 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			return 'circuit breaker open';
 		}
 		try {
-			return $this->indexState->isReady() ? null : 'index not ready';
+			$ready = $this->indexState->isReady();
 		} catch ( MeiliSearchException $e ) {
 			return $this->failed( $e );
 		}
+		// On a wiki without cron, searches keep Sync going, also before the first build.
+		$this->syncTrigger->queueIfDue();
+		return $ready ? null : 'index not ready';
 	}
 
 	private function failed( MeiliSearchException $e ): string {

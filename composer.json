@@ -11,6 +11,7 @@
 	"license": "MIT",
 	"require": {
 		"php": ">=8.1",
-		"overtrue/pinyin": "^6.0"
+		"overtrue/pinyin": "^6.0",
+		"wamania/php-stemmer": "^4.0"
 	}
 }

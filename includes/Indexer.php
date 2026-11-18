@@ -5,7 +5,9 @@ namespace MediaWiki\Extension\MeiliSearch;
 use JobQueueGroup;
 use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Extension\MeiliSearch\Document\DocumentBuilder;
+use MediaWiki\Extension\MeiliSearch\Document\IncomingLinks;
 use MediaWiki\Extension\MeiliSearch\Job\UpdateJob;
+use MediaWiki\Page\PageReference;
 use MediaWiki\Parser\ParserOutput;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -18,6 +20,7 @@ class Indexer {
 	private Client $client;
 	private IndexState $indexState;
 	private DocumentBuilder $documentBuilder;
+	private IncomingLinks $incomingLinks;
 	private IConnectionProvider $connectionProvider;
 	private JobQueueGroup $jobQueueGroup;
 	private LoggerInterface $logger;
@@ -26,6 +29,7 @@ class Indexer {
 		Client $client,
 		IndexState $indexState,
 		DocumentBuilder $documentBuilder,
+		IncomingLinks $incomingLinks,
 		IConnectionProvider $connectionProvider,
 		JobQueueGroup $jobQueueGroup,
 		LoggerInterface $logger
@@ -33,6 +37,7 @@ class Indexer {
 		$this->client = $client;
 		$this->indexState = $indexState;
 		$this->documentBuilder = $documentBuilder;
+		$this->incomingLinks = $incomingLinks;
 		$this->connectionProvider = $connectionProvider;
 		$this->jobQueueGroup = $jobQueueGroup;
 		$this->logger = $logger;
@@ -61,6 +66,36 @@ class Indexer {
 				$this->delete( [ $pageId ] );
 				return [];
 			} );
+		} );
+	}
+
+	/**
+	 * After the response is sent, updates the link counts of the pages that an edit added links
+	 * to or removed links from. A failure is only logged: Sync's reconcile repairs the counts.
+	 *
+	 * @param PageReference[] $targets Link targets whose number of incoming links changed
+	 */
+	public function updateLinkCountsAfterSend( array $targets ): void {
+		DeferredUpdates::addCallableUpdate( function () use ( $targets ) {
+			$indexes = $this->indexState->writeTargets()['pages'];
+			if ( !$indexes ) {
+				return;
+			}
+			try {
+				$counts = $this->incomingLinks->countTargets(
+					$targets, $this->connectionProvider->getPrimaryDatabase() );
+				$documents = [];
+				foreach ( $counts as $pageId => $links ) {
+					$documents[] = IncomingLinks::linkFields( $pageId, $links );
+				}
+				foreach ( $documents ? $indexes : [] as $index ) {
+					$this->client->updateDocuments( $index, $documents );
+				}
+			} catch ( Throwable $e ) {
+				$this->logger->warning( 'Could not update link counts, the next reconcile repairs them', [
+					'exception' => $e,
+				] );
+			}
 		} );
 	}
 
@@ -93,6 +128,38 @@ class Indexer {
 	 */
 	public function delete( array $pageIds ): void {
 		$this->write( [ 'documents' => [], 'absent' => $pageIds ], $this->indexState->writeTargets() );
+	}
+
+	/**
+	 * Renders pages and builds their documents, reading from a replica.
+	 *
+	 * @param int[] $pageIds
+	 * @return array{documents: array, absent: int[], failed: int[]} See DocumentBuilder::build()
+	 */
+	public function prepare( array $pageIds ): array {
+		return $this->documentBuilder->build( $pageIds, [], $this->connectionProvider->getReplicaDatabase() );
+	}
+
+	/**
+	 * Sends documents that prepare() built to the given indexes without waiting for Meilisearch,
+	 * so the caller can render more pages while Meilisearch indexes these.
+	 *
+	 * @param array $built One result of prepare(), or several merged
+	 * @param array{pages: string[], sections: string[]} $targets
+	 * @return array[] The enqueued tasks
+	 */
+	public function send( array $built, array $targets ): array {
+		return $this->write( $built, $targets );
+	}
+
+	/**
+	 * Waits until Meilisearch has processed tasks that send() enqueued.
+	 *
+	 * @param array[] $tasks
+	 * @param float $timeout Seconds to wait for each task
+	 */
+	public function settle( array $tasks, float $timeout ): void {
+		$this->waitForAll( $tasks, $timeout );
 	}
 
 	/**

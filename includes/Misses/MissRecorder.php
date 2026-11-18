@@ -20,8 +20,8 @@ use Wikimedia\Timestamp\ConvertibleTimestamp;
  *
  * Each miss is one document in the misses index, so counting is a facet distribution and
  * pruning is a delete by filter. Misses are grouped by LanguageProfile::foldKey(), the same
- * key SearchGetNearMatch looks up in `name_keys`, so a group stops being reported as soon as
- * a page in a content namespace carries that key as a name.
+ * key SearchGetNearMatch looks up, so a group stops being reported as soon as a page in a
+ * content namespace carries that key in `name_keys`, or its loose key in `name_loose_keys`.
  */
 class MissRecorder {
 	public const KIND_GO = 'go';
@@ -205,24 +205,19 @@ class MissRecorder {
 	 * @return array[] The candidates whose key is no name of a page in a content namespace
 	 */
 	private function withoutNames( array $candidates ): array {
-		$inContentNamespaces = Filter::in( 'namespace', $this->config->get( MainConfigNames::ContentNamespaces ) );
-		$queries = [];
-		foreach ( $candidates as $candidate ) {
-			$queries[] = [
-				'indexUid' => $this->indexNames->pages(),
-				'q' => '',
-				'limit' => 0,
-				'filter' => [ Filter::equals( 'name_keys', $candidate['key'] ), $inContentNamespaces ],
-			];
-		}
 		try {
-			$response = $this->client->multiSearch( [ 'queries' => $queries ], Client::SEARCH_TIMEOUT );
+			$response = $this->searchNames( $candidates, true );
 		} catch ( MeiliSearchException $e ) {
 			if ( $e->getMeiliCode() === 'index_not_found' ) {
 				// No build has finished yet, so no page has a name in the index
 				return $candidates;
 			}
-			throw $e;
+			// An index built before name_loose_keys existed rejects that filter until Sync has
+			// rebuilt it, so after an upgrade the keys alone must do.
+			if ( !str_starts_with( (string)$e->getMeiliCode(), 'invalid_' ) ) {
+				throw $e;
+			}
+			$response = $this->searchNames( $candidates, false );
 		}
 
 		$unresolved = [];
@@ -232,6 +227,30 @@ class MissRecorder {
 			}
 		}
 		return $unresolved;
+	}
+
+	/**
+	 * @param array[] $candidates
+	 * @param bool $looseKeys Whether a page with the loose key as a name counts too
+	 * @return array The multi-search response, one result per candidate
+	 * @throws MeiliSearchException
+	 */
+	private function searchNames( array $candidates, bool $looseKeys ): array {
+		$inContentNamespaces = Filter::in( 'namespace', $this->config->get( MainConfigNames::ContentNamespaces ) );
+		$queries = [];
+		foreach ( $candidates as $candidate ) {
+			$names = [ Filter::equals( 'name_keys', $candidate['key'] ) ];
+			if ( $looseKeys ) {
+				$names[] = Filter::equals( 'name_loose_keys', $this->languageProfile->looseKey( $candidate['key'] ) );
+			}
+			$queries[] = [
+				'indexUid' => $this->indexNames->pages(),
+				'q' => '',
+				'limit' => 0,
+				'filter' => [ $names, $inContentNamespaces ],
+			];
+		}
+		return $this->client->multiSearch( [ 'queries' => $queries ], Client::SEARCH_TIMEOUT );
 	}
 
 	/**

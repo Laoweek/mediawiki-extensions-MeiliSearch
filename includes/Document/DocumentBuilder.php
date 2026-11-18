@@ -6,8 +6,10 @@ use MediaWiki\Config\Config;
 use MediaWiki\Content\WikitextContentHandler;
 use MediaWiki\Content\WikiTextStructure;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
+use MediaWiki\Extension\MeiliSearch\Search\StemmedNames;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\Parser\ParserOutputLinkTypes;
 use MediaWiki\Parser\Sanitizer;
 use MediaWiki\Title\Title;
 use Psr\Log\LoggerInterface;
@@ -24,7 +26,7 @@ use Wikimedia\Timestamp\ConvertibleTimestamp;
  */
 class DocumentBuilder {
 	/** Raise when documents change shape or content, so Sync rebuilds the indexes. */
-	public const VERSION = 2;
+	public const VERSION = 5;
 
 	/** Meilisearch indexes at most 65,535 words of a field, and long file text slows every build. */
 	private const FILE_TEXT_LIMIT = 50000;
@@ -35,6 +37,7 @@ class DocumentBuilder {
 	private WikiPageFactory $wikiPageFactory;
 	private RepoGroup $repoGroup;
 	private SearchEngineFactory $searchEngineFactory;
+	private IncomingLinks $incomingLinks;
 	private LoggerInterface $logger;
 	private ?TextExtractor $textExtractor = null;
 	private ?SearchEngine $searchEngine = null;
@@ -45,6 +48,7 @@ class DocumentBuilder {
 		WikiPageFactory $wikiPageFactory,
 		RepoGroup $repoGroup,
 		SearchEngineFactory $searchEngineFactory,
+		IncomingLinks $incomingLinks,
 		LoggerInterface $logger
 	) {
 		$this->config = $mainConfig;
@@ -52,6 +56,7 @@ class DocumentBuilder {
 		$this->wikiPageFactory = $wikiPageFactory;
 		$this->repoGroup = $repoGroup;
 		$this->searchEngineFactory = $searchEngineFactory;
+		$this->incomingLinks = $incomingLinks;
 		$this->logger = $logger;
 	}
 
@@ -76,6 +81,10 @@ class DocumentBuilder {
 
 		$redirects = $this->loadRedirects( $rows, $db );
 		$created = $this->loadCreationTimes( array_keys( $rows ), $db );
+		$links = $this->incomingLinks->count( array_map(
+			static fn ( stdClass $row ) => [ (int)$row->page_namespace, (string)$row->page_title ],
+			$rows
+		), $db );
 		foreach ( $rows as $pageId => $row ) {
 			try {
 				$documents = $this->buildPage(
@@ -83,7 +92,8 @@ class DocumentBuilder {
 					$parserOutputs[$pageId] ?? null,
 					$redirects[$pageId] ?? [],
 					// Missing only when the page was deleted after its row was read.
-					$created[$pageId] ?? $row->rev_timestamp
+					$created[$pageId] ?? $row->rev_timestamp,
+					$links[$pageId] ?? 0
 				);
 			} catch ( Throwable $e ) {
 				$this->logger->error( 'Could not build the search documents of page {pageId}', [
@@ -104,7 +114,9 @@ class DocumentBuilder {
 	/**
 	 * @return array{page: array, sections: array[]}|null Null when the page could not be rendered
 	 */
-	private function buildPage( stdClass $row, ?ParserOutput $output, array $redirects, string $created ): ?array {
+	private function buildPage(
+		stdClass $row, ?ParserOutput $output, array $redirects, string $created, int $links
+	): ?array {
 		$page = $this->wikiPageFactory->newFromRow( $row );
 		$title = $page->getTitle();
 		$handler = $page->getContentHandler();
@@ -137,18 +149,23 @@ class DocumentBuilder {
 			'title' => $title->getText(),
 			'title_key' => mb_strtolower( $title->getPrefixedText() ),
 			'redirects' => $redirects,
-		] + $this->nameFields( $names ) + [
+		] + $this->nameFields( $names ) + $this->nameStems( $names ) + [
 			'heading' => $extracted->headings,
 			'opening_text' => $extracted->openingText,
 			'text' => $extracted->text,
 			'auxiliary_text' => $extracted->auxiliaryText,
 			'category' => $categories,
+			'templates' => $this->linkedTitles( $output, ParserOutputLinkTypes::TEMPLATE ),
+			'outgoing_links' => $this->linkedTitles( $output, ParserOutputLinkTypes::LOCAL ),
 			'rank' => $this->rank( $categories, $output ),
+			'links' => $links,
+			'popularity' => IncomingLinks::popularity( $links ),
 			'touched' => (int)ConvertibleTimestamp::convert( TS_UNIX, $row->rev_timestamp ),
 			'created' => (int)ConvertibleTimestamp::convert( TS_UNIX, $created ),
 			'bytes' => (int)$row->page_len,
 			'words' => $this->languageProfile->wordCount( $extracted->text ),
 			'language' => $title->getPageLanguage()->getCode(),
+			'content_model' => $page->getContentModel(),
 		];
 		if ( $displayTitle !== null ) {
 			$document['display_title'] = $displayTitle;
@@ -221,12 +238,27 @@ class DocumentBuilder {
 		$fields = array_map( static fn ( $values ) => array_values( array_unique( $values ) ), $fields );
 
 		$keys = [];
+		$looseKeys = [];
 		foreach ( $keyForms as $form ) {
 			$keys[] = $this->languageProfile->foldKey( $form );
+			$looseKeys[] = $this->languageProfile->looseKey( $form );
 		}
 		// Not array keys: those turn names like "1945" into integers.
 		$fields['name_keys'] = array_values( array_diff( array_unique( $keys ), [ '' ] ) );
+		$fields['name_loose_keys'] = array_values( array_diff( array_unique( $looseKeys ), [ '' ] ) );
 		return $fields;
+	}
+
+	/**
+	 * @param string[] $names Title, display title and redirects
+	 * @return array<string,string> The stems of their words, when the wiki stems names
+	 */
+	private function nameStems( array $names ): array {
+		if ( !$this->languageProfile->stemsNames() ) {
+			return [];
+		}
+		$words = $this->languageProfile->words( implode( ' ', $names ) );
+		return [ StemmedNames::ATTRIBUTE => implode( ' ', $this->languageProfile->stems( $words ) ) ];
 	}
 
 	/**
@@ -243,6 +275,19 @@ class DocumentBuilder {
 			$text = trim( substr( $text, strlen( $namespacePrefix ) ) );
 		}
 		return $text === '' || $text === $title->getText() ? null : $text;
+	}
+
+	/**
+	 * @param ParserOutput $output
+	 * @param string|ParserOutputLinkTypes $linkType A string constant in MediaWiki 1.43, an enum case later
+	 * @return string[] Titles with namespace, the form the hastemplate: and linksto: filters use
+	 */
+	private function linkedTitles( ParserOutput $output, $linkType ): array {
+		$titles = [];
+		foreach ( $output->getLinkList( $linkType ) as $link ) {
+			$titles[] = Title::newFromLinkTarget( $link['link'] )->getPrefixedText();
+		}
+		return $titles;
 	}
 
 	/**

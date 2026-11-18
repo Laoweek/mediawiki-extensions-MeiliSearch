@@ -3,8 +3,9 @@
 #
 # Starts a throwaway Meilisearch and an official MediaWiki image with SQLite, installs a wiki in
 # the fixture language, imports fixtures/<language>/pages.xml, builds the index with
-# MeiliSearch:Sync and checks every search surface over HTTP. The queries and the titles they
-# must find are in fixtures/<language>/cases.json, so this script holds no wiki content.
+# MeiliSearch:Sync and checks every search surface over HTTP. Last, it removes the index and
+# checks that the job queue alone builds it again. The queries and the titles they must find
+# are in fixtures/<language>/cases.json, so this script holds no wiki content.
 #
 # Usage: run.sh <fixture language, for example en>
 #
@@ -12,7 +13,10 @@
 #   MEDIAWIKI_TEST_IMAGE    official MediaWiki image, default mediawiki:1.43
 #   MEILISEARCH_TEST_IMAGE  Meilisearch image, default getmeili/meilisearch:v1.56
 #   COMPOSER_TEST_IMAGE     Composer image that installs the extension's dependencies, default composer:2
-# It binds 127.0.0.1:8080 and 127.0.0.1:7700 and removes its containers when it ends.
+# It binds 127.0.0.1:8080 and 127.0.0.1:7700 and removes its containers when it ends. To run
+# beside something else on those ports, or beside another run from a separate checkout, set:
+#   E2E_MW_PORT, E2E_MEILI_PORT  the two host ports, default 8080 and 7700
+#   E2E_NAME                     prefix of the container and network names, default e2e
 #
 # Prints one PASS or FAIL line per check and a summary. When a check fails it prints the
 # MediaWiki and Meilisearch logs and exits 1.
@@ -32,16 +36,19 @@ FIXTURE_LANG=$1
 EXT_DIR=$(cd "$E2E_DIR/../.." && pwd)
 CASES=$E2E_DIR/fixtures/$FIXTURE_LANG/cases.json
 
-NETWORK=e2e-search
-MW=e2e-mw
-MEILI=e2e-meili
+E2E_NAME=${E2E_NAME:-e2e}
+NETWORK=$E2E_NAME-search
+MW=$E2E_NAME-mw
+MEILI=$E2E_NAME-meili
+MW_PORT=${E2E_MW_PORT:-8080}
+MEILI_PORT=${E2E_MEILI_PORT:-7700}
 # Master key of the test container. The wiki gets the narrower key that create_wiki_key makes.
 MEILI_KEY=e2e-throwaway-master-key-not-a-secret
 WIKI_KEY=
 ADMIN_USER=Admin
 ADMIN_PASSWORD=e2e-admin-password-not-a-secret
-BASE=http://127.0.0.1:8080
-MEILI_URL=http://127.0.0.1:7700
+BASE=http://127.0.0.1:$MW_PORT
+MEILI_URL=http://127.0.0.1:$MEILI_PORT
 MW_EXT=/var/www/html/extensions/MeiliSearch
 MW_FIXTURES=$MW_EXT/tests/e2e/fixtures/$FIXTURE_LANG
 SRPROP='snippet|titlesnippet|redirecttitle|redirectsnippet|sectiontitle|sectionsnippet|timestamp|size|wordcount'
@@ -271,9 +278,9 @@ install_composer_dependencies() {
 
 start_containers() {
   docker network create "$NETWORK" >/dev/null
-  docker run -d --name "$MEILI" --network "$NETWORK" -p 127.0.0.1:7700:7700 \
+  docker run -d --name "$MEILI" --network "$NETWORK" -p "127.0.0.1:$MEILI_PORT:7700" \
     -e MEILI_MASTER_KEY="$MEILI_KEY" -e MEILI_NO_ANALYTICS=true "$MEILI_IMAGE" >/dev/null
-  docker run -d --name "$MW" --network "$NETWORK" -p 127.0.0.1:8080:80 \
+  docker run -d --name "$MW" --network "$NETWORK" -p "127.0.0.1:$MW_PORT:80" \
     -v "$EXT_DIR:$MW_EXT:ro" "$MEDIAWIKI_TEST_IMAGE" >/dev/null
 }
 
@@ -308,6 +315,7 @@ install_wiki() {
   {
     docker exec "$MW" cat /var/www/data/LocalSettings.php
     echo "require_once __DIR__ . '/extensions/MeiliSearch/tests/e2e/LocalSettings.e2e.php';"
+    echo "\$wgMeiliSearchUrl = 'http://$MEILI:7700';"
     echo "\$wgMeiliSearchApiKey = '$WIKI_KEY';"
   } | docker exec -i "$MW" sh -c 'cat > /var/www/html/LocalSettings.php'
 }
@@ -426,12 +434,16 @@ check_indexes() {
   finish "indexes: $PAGES_INDEX settings use locale $locale, rank:desc and \$wgMeiliSearchSettings"
 }
 
+# REST search/title names the page a redirect leads to, so a case whose first suggestion is a
+# redirect gives that page as rest_first.
 check_completion() {
-  local item=$1 id about query first absent
+  local item=$1 id about query first rest_first absent
   id=$(field "$item" id)
   about=$(field "$item" about)
   query=$(field "$item" query)
   first=$(canonical "$(field "$item" first)")
+  rest_first=$(field "$item" rest_first)
+  rest_first=$(canonical "${rest_first:-$(field "$item" first)}")
 
   api action=opensearch "search=$query" limit=10
   expect_http 200
@@ -450,10 +462,10 @@ check_completion() {
   get /rest.php/v1/search/title "q=$query" limit=10
   expect_http 200
   expect_backend meilisearch
-  if ! jq -e --arg title "$first" '.pages[0].title == $title' "$BODY" >/dev/null; then
+  if ! jq -e --arg title "$rest_first" '.pages[0].title == $title' "$BODY" >/dev/null; then
     problem "pages $(jq -c '[.pages[]?.title]' "$BODY")"
   fi
-  finish "$id REST search/title '$query' ($about): first page is '$first'"
+  finish "$id REST search/title '$query' ($about): first page is '$rest_first'"
 }
 
 check_completion_redirect() {
@@ -484,13 +496,14 @@ check_completion_redirect() {
 }
 
 check_fulltext() {
-  local item=$1 srwhat=$2 id about query first section highlight redirect title label
+  local item=$1 srwhat=$2 id about query first section highlight redirect suggestion title label
   id=$(field "$item" id)
   about=$(field "$item" about)
   query=$(field "$item" query)
   section=$(field "$item" section)
   highlight=$(field "$item" highlight)
   redirect=$(field "$item" redirect)
+  suggestion=$(field "$item" suggestion)
   local params=(action=query list=search "srsearch=$query" srlimit=20 "srprop=$SRPROP")
   label="$id list=search"
   if [[ -n $srwhat ]]; then
@@ -526,6 +539,10 @@ check_fulltext() {
   if [[ -n $redirect ]] && ! jq -e --arg redirect "$(canonical "$redirect")" \
     '.query.search[0].redirecttitle == $redirect' "$BODY" >/dev/null; then
     problem "redirecttitle '$(jq -r '.query.search[0].redirecttitle // "none"' "$BODY")', expected '$redirect'"
+  fi
+  if [[ -n $suggestion ]] && ! jq -e --arg suggestion "$suggestion" \
+    '.query.searchinfo.suggestion == $suggestion' "$BODY" >/dev/null; then
+    problem "suggestion '$(jq -r '.query.searchinfo.suggestion // "none"' "$BODY")', expected '$suggestion'"
   fi
   while IFS= read -r title; do
     if ! jq -e --arg title "$(canonical "$title")" '[.query.search[].title] | index($title) != null' "$BODY" >/dev/null; then
@@ -788,9 +805,142 @@ check_misses() {
   finish "misses: Special:SearchMisses lists '$miss' for a sysop"
 }
 
+# top_misses: the queries MissRecorder::top() lists, one per line in lower case, because a
+# failed Enter records the title form of the query.
+top_misses() {
+  mw php maintenance/run.php "$MW_EXT/tests/e2e/TopMisses.php" >"$WORK/misses.out" 2>&1 &&
+    grep -E '^[[{]' "$WORK/misses.out" | tail -n 1 | jq -r '.[].query | ascii_downcase'
+}
+
+miss_listed() {
+  top_misses | grep -Fx -- "$1" >/dev/null
+}
+
+miss_unlisted() {
+  local queries
+  queries=$(top_misses) && ! grep -Fx -- "$1" >/dev/null <<<"$queries"
+}
+
+# A miss leaves the list once Enter finds a page for it, also by the loose key.
+check_miss_resolved() {
+  local item query title
+  item=$(jq -c '.miss_resolved // empty' "$CASES")
+  if [[ -z $item ]]; then
+    return
+  fi
+  query=$(field "$item" query)
+  title=$(field "$item" title)
+  get /index.php "title=$SPECIAL_SEARCH" "search=$query" go=Go
+  expect_http 200
+  if ! poll 20 miss_listed "$query"; then
+    problem "MissRecorder::top() does not list '$query': $(tail -n 5 "$WORK/misses.out")"
+  elif ! mw_stdin php maintenance/run.php edit --user="$ADMIN_USER" --summary=e2e "$title" \
+    <<<"'''$title''' is a page created after readers searched for it."; then
+    problem "maintenance/edit.php failed for '$title'"
+  elif ! poll 30 miss_unlisted "$query"; then
+    problem "MissRecorder::top() still lists '$query' 30 s after '$title' was created"
+  fi
+  finish "misses: '$query' leaves the list once '$title' exists"
+}
+
 backend_is() {
   api action=query list=search "srsearch=$2" srlimit=1 srprop=
   [[ $(backend) == "$1" ]]
+}
+
+# A busy server answers a request late now and then. That request falls back alone: only repeated
+# timeouts open the breaker, while a server that cannot be reached opens it at once (check_fallback).
+check_slow_server() {
+  local completion
+  completion=$(jq -r '.completion[0].query' "$CASES")
+  docker pause "$MEILI" >/dev/null
+  api action=opensearch "search=$completion" limit=10
+  docker unpause "$MEILI" >/dev/null
+  expect_http 200
+  expect_backend database
+  api action=opensearch "search=$completion" limit=10
+  expect_http 200
+  expect_backend meilisearch
+  finish "breaker: one suggestion request that times out falls back alone, the next answers from Meilisearch"
+}
+
+# A server that cannot be reached opens the breaker at once. An address on the Docker network
+# that no container holds makes the connection itself time out, unlike check_slow_server.
+check_unreachable_server() {
+  local completion unused started
+  completion=$(jq -r '.completion[0].query' "$CASES")
+  unused=$(docker network inspect -f '{{range .IPAM.Config}}{{.Gateway}}{{end}}' "$NETWORK" |
+    awk -F. '{ print $1 "." $2 "." $3 ".250" }')
+  docker exec "$MW" sh -c "cp /etc/hosts /tmp/hosts.e2e && echo '$unused $MEILI' >>/etc/hosts"
+  api action=opensearch "search=$completion" limit=10
+  docker exec "$MW" sh -c 'cat /tmp/hosts.e2e >/etc/hosts'
+  expect_http 200
+  expect_backend database
+  api action=opensearch "search=$completion" limit=10
+  expect_http 200
+  expect_backend database
+  finish "breaker: one suggestion request that cannot connect opens the breaker, the next answers from the database"
+
+  started=$SECONDS
+  if poll 45 backend_is meilisearch "$completion"; then
+    pass "breaker: search is back on Meilisearch $((SECONDS - started)) s after the server could be reached"
+  else
+    fail "breaker" "search still answers from '$(backend)' 45 s after the server could be reached"
+  fi
+}
+
+meili_task_succeeded() {
+  [[ $(meili GET "/tasks/$1" | jq -r .status) == succeeded ]]
+}
+
+# meili_settled <task JSON>: waits up to 30 s until Meilisearch has processed the task.
+meili_settled() {
+  local uid
+  uid=$(jq -r '.taskUid // empty' <<<"$1")
+  [[ -n $uid ]] && poll 30 meili_task_succeeded "$uid"
+}
+
+# Right after an upgrade or a change of settings, until Sync has rebuilt the index, the code searches
+# an index built for other settings. An index without the name_loose_keys filter, the name_stems
+# attribute, or another attribute the settings make searchable (file_text here) must still answer
+# from Meilisearch.
+check_index_from_before() {
+  local item query first stems_query filterable searchable queries
+  item=$(jq -c '.index_from_before // empty' "$CASES")
+  if [[ -z $item ]]; then
+    return
+  fi
+  query=$(field "$item" query)
+  first=$(canonical "$(field "$item" first)")
+  stems_query=$(field "$item" stems_query)
+  queries="'$query'"
+  if [[ -n $stems_query ]]; then
+    queries+=" and '$stems_query'"
+  fi
+  filterable=$(meili GET "/indexes/$PAGES_INDEX/settings/filterable-attributes")
+  searchable=$(meili GET "/indexes/$PAGES_INDEX/settings/searchable-attributes")
+  meili_settled "$(meili PUT "/indexes/$PAGES_INDEX/settings/filterable-attributes" --data \
+    "$(jq -c '[.[] | .attributePatterns -= ["name_loose_keys"]]' <<<"$filterable")")" ||
+    problem "could not remove name_loose_keys from the filterable attributes"
+  meili_settled "$(meili PUT "/indexes/$PAGES_INDEX/settings/searchable-attributes" --data \
+    "$(jq -c '. - ["name_stems", "file_text"]' <<<"$searchable")")" ||
+    problem "could not remove name_stems and file_text from the searchable attributes"
+  api action=query list=search "srsearch=$query" srlimit=10 srprop=
+  expect_http 200
+  expect_backend meilisearch
+  if ! jq -e --arg title "$first" '.query.search[0].title == $title' "$BODY" >/dev/null; then
+    problem "first result is not '$first': $(search_titles)"
+  fi
+  if [[ -n $stems_query ]]; then
+    api action=query list=search "srsearch=$stems_query" srlimit=10 srprop=
+    expect_http 200
+    expect_backend meilisearch
+  fi
+  meili_settled "$(meili PUT "/indexes/$PAGES_INDEX/settings/filterable-attributes" --data "$filterable")" ||
+    problem "could not restore the filterable attributes"
+  meili_settled "$(meili PUT "/indexes/$PAGES_INDEX/settings/searchable-attributes" --data "$searchable")" ||
+    problem "could not restore the searchable attributes"
+  finish "upgrade: an index without name_loose_keys, name_stems and file_text still answers $queries from Meilisearch, '$first' first"
 }
 
 check_fallback() {
@@ -833,6 +983,55 @@ check_fallback() {
   fi
 }
 
+suggests_first() {
+  api action=opensearch "search=$1" limit=10
+  jq -e --arg title "$2" '.[1][0] == $title' "$BODY" >/dev/null
+}
+
+suggests_other_first() {
+  ! suggests_first "$@"
+}
+
+# New pages link to a page whose own revision does not change. Their edits update its link
+# count within seconds. When Meilisearch lost such an update, Sync's reconcile repairs it: the
+# first Sync run after the build reconciles.
+check_link_counts() {
+  local item id query target page page_id started
+  item=$(jq -c '.link_counts // empty' "$CASES")
+  if [[ -z $item ]]; then
+    return
+  fi
+  id=$(field "$item" id)
+  query=$(field "$item" query)
+  target=$(canonical "$(field "$item" target)")
+  started=$SECONDS
+  while IFS= read -r page; do
+    if ! printf '[[%s]]\n' "$target" |
+      mw_stdin php maintenance/run.php edit --user="$ADMIN_USER" --summary=e2e "$page" >/dev/null; then
+      problem "maintenance/edit.php failed for '$page'"
+    fi
+  done < <(jq -r '.linking_pages[]' <<<"$item")
+  if ! poll 20 suggests_first "$query" "$target"; then
+    problem "suggestions $(jq -c '.[1]' "$BODY") 20 s after the edits"
+  fi
+  finish "$id links: new links to '$target' make '$query' suggest it first $((SECONDS - started)) s after the edits"
+
+  page_id=$(page_info "$target" | jq -r .pageid)
+  meili PUT "/indexes/$PAGES_INDEX/documents" --data "[{\"id\": $page_id, \"links\": 0, \"popularity\": 0}]" >/dev/null
+  if ! poll 10 suggests_other_first "$query" "$target"; then
+    problem "setting the stored link count to 0 did not change the suggestions"
+  fi
+  if ! maintenance MeiliSearch:Sync >"$WORK/sync.out" 2>&1; then
+    problem "Sync failed: $(tail -n 3 "$WORK/sync.out")"
+  elif ! grep -E 'Reconciled .*, [1-9][0-9]* new link counts' "$WORK/sync.out" >/dev/null; then
+    problem "Sync updated no link counts: $(tail -n 3 "$WORK/sync.out")"
+  fi
+  if ! poll 10 suggests_first "$query" "$target"; then
+    problem "suggestions $(jq -c '.[1]' "$BODY") after Sync"
+  fi
+  finish "$id links: Sync's reconcile repairs a link count Meilisearch lost"
+}
+
 # schema_line: "<active schema>, expected <schema of the current configuration>" from Sync --status.
 schema_line() {
   maintenance MeiliSearch:Sync --status | sed -n 's/^Active schema: //p'
@@ -873,6 +1072,75 @@ check_bad_selector() {
     problem "Sync still fails after the selector was removed: $(tail -n 3 "$WORK/sync.out")"
   fi
   finish "settings: Sync refuses an unsupported \$wgMeiliSearchExcludeSelectors entry and names it"
+}
+
+# state_is <schema>: true when the meta index says the indexes are complete with that schema and
+# no build runs.
+state_is() {
+  meili GET "/indexes/$META_INDEX/documents/state" |
+    jq -e --arg schema "$1" '.ready == true and .building == null and .schema == $schema' >/dev/null 2>&1
+}
+
+wiki_indexes_gone() {
+  local suffix
+  for suffix in pages sections meta misses; do
+    [[ $(meili_http_status "/indexes/${PREFIX}_$suffix") == 404 ]] || return 1
+  done
+}
+
+no_build_indexes() {
+  [[ -z $(meili GET '/indexes?limit=1000' | jq -r --arg prefix "${PREFIX}_" \
+    '[.results[].uid | select(startswith($prefix) and endswith("_next"))] | join(" ")') ]]
+}
+
+run_jobs() {
+  maintenance runJobs >"$WORK/runjobs.out" 2>&1 || problem "runJobs failed: $(tail -n 3 "$WORK/runjobs.out")"
+}
+
+# A wiki without a cron entry for Sync: Meilisearch has none of its indexes and its web servers
+# have no cached state, as after a new install. Searches queue Sync jobs, and the job queue alone
+# builds the index, swaps it in and deletes the old indexes. Runs last, because it turns the jobs on.
+check_sync_jobs() {
+  local query expected started suffix
+  query=$(jq -r .fallback.query "$CASES")
+  expected=$(schema_line)
+  expected=${expected##* }
+  docker exec -i "$MW" sh -c 'cat >> /var/www/html/LocalSettings.php' <<<"\$wgMeiliSearchSyncJobs = true;"
+  run_jobs
+  for suffix in pages sections meta misses; do
+    meili DELETE "/indexes/${PREFIX}_$suffix" >/dev/null
+  done
+  if ! poll 30 wiki_indexes_gone; then
+    die "sync jobs" "Meilisearch did not delete the indexes of $PREFIX within 30 s"
+  fi
+  # Web servers cache the state in APCu for 30 s. A restart empties it, as on a new wiki.
+  docker restart -t 2 "$MW" >/dev/null
+  wait_for 60 "Apache after the restart" curl -s --noproxy 127.0.0.1 -o /dev/null "$BASE/"
+
+  started=$SECONDS
+  api action=query list=search "srsearch=$query" srlimit=1 srprop=
+  expect_backend database
+  until state_is "$expected"; do
+    if ((SECONDS - started > 150)); then
+      problem "no complete index with schema $expected 150 s after the first search, state: $(meili GET "/indexes/$META_INDEX/documents/state" | head -c 300)"
+      break
+    fi
+    run_jobs
+    sleep 1
+    api action=query list=search "srsearch=$query" srlimit=1 srprop=
+  done
+  finish "sync jobs: with no indexes and no Sync script, searches and runJobs build the index with schema $expected in $((SECONDS - started)) s"
+
+  started=$SECONDS
+  until backend_is meilisearch "$query" && no_build_indexes; do
+    if ((SECONDS - started > 90)); then
+      problem "90 s after the swap, search answers from '$(backend)' and these build indexes are left: $(meili GET '/indexes?limit=1000' | jq -r '[.results[].uid | select(endswith("_next"))] | join(" ")')"
+      break
+    fi
+    run_jobs
+    sleep 1
+  done
+  finish "sync jobs: search answers from Meilisearch and the jobs deleted the old indexes $((SECONDS - started)) s after the swap"
 }
 
 # --- Main ------------------------------------------------------------------------------------
@@ -940,9 +1208,15 @@ endgroup
 check_live_edit
 check_delete
 check_misses
+check_miss_resolved
+check_link_counts
+check_slow_server
+check_unreachable_server
+check_index_from_before
 check_fallback
 check_schema_inputs
 check_bad_selector
+check_sync_jobs
 
 echo
 echo "Summary ($FIXTURE_LANG): ${PASSED} passed, ${#FAILED[@]} failed"

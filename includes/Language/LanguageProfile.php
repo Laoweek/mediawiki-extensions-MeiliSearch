@@ -9,11 +9,15 @@ use MediaWiki\Language\Language;
 use MediaWiki\Languages\LanguageConverterFactory;
 use Normalizer;
 use Overtrue\Pinyin\Pinyin;
+use Transliterator;
+use Wamania\Snowball\NotFoundException;
+use Wamania\Snowball\Stemmer\Stemmer;
+use Wamania\Snowball\StemmerFactory;
 
 /**
  * Everything that depends on the wiki's language: the Meilisearch locale, the extra name
  * forms that let people find a page by a variant, a single character or pinyin,
- * the folded keys for exact name lookups, and word counts.
+ * the folded keys for exact name lookups, word stems and word counts.
  */
 class LanguageProfile {
 	/** MediaWiki base language code to the ISO 639-3 code Meilisearch takes. */
@@ -34,23 +38,75 @@ class LanguageProfile {
 
 	private const CJK = '\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}';
 
+	/** MediaWiki base language codes that the Snowball stemmers know by another code. */
+	private const STEMMER_CODES = [ 'nb' => 'no', 'nn' => 'no' ];
+
 	private Language $contentLanguage;
 	/** The content language, or its parent when only the parent converts between variants (zh-cn to zh) */
 	private Language $variantLanguage;
 	private LanguageConverterFactory $converterFactory;
 	private HookContainer $hookContainer;
 	private ?ILanguageConverter $converter = null;
+	private static ?Transliterator $latinAscii = null;
+	private ?Stemmer $stemmer;
 
+	/**
+	 * @param Language $contentLanguage
+	 * @param Language $variantLanguage
+	 * @param LanguageConverterFactory $converterFactory
+	 * @param HookContainer $hookContainer
+	 * @param bool $stemming Whether page names get stems ($wgMeiliSearchStemming)
+	 */
 	public function __construct(
 		Language $contentLanguage,
 		Language $variantLanguage,
 		LanguageConverterFactory $converterFactory,
-		HookContainer $hookContainer
+		HookContainer $hookContainer,
+		bool $stemming
 	) {
 		$this->contentLanguage = $contentLanguage;
 		$this->variantLanguage = $variantLanguage;
 		$this->converterFactory = $converterFactory;
 		$this->hookContainer = $hookContainer;
+		$this->stemmer = $stemming ? $this->stemmerFor( $contentLanguage->getCode() ) : null;
+	}
+
+	private function stemmerFor( string $languageCode ): ?Stemmer {
+		// A wiki updated without `composer update` lacks the library. Without stems it still works.
+		if ( !class_exists( StemmerFactory::class ) ) {
+			return null;
+		}
+		$base = strtolower( explode( '-', $languageCode )[0] );
+		try {
+			return StemmerFactory::create( self::STEMMER_CODES[$base] ?? $base );
+		} catch ( NotFoundException ) {
+			return null;
+		}
+	}
+
+	/**
+	 * Whether page names get Snowball stems: $wgMeiliSearchStemming is on and a stemmer covers
+	 * the content language.
+	 */
+	public function stemsNames(): bool {
+		return $this->stemmer !== null;
+	}
+
+	/**
+	 * @return string[] The words of the text in lower case, without punctuation
+	 */
+	public function words( string $text ): array {
+		preg_match_all( '/[\p{L}\p{M}\p{N}]+/u', mb_strtolower( $text ), $matches );
+		return $matches[0];
+	}
+
+	/**
+	 * @param string[] $words From words()
+	 * @return string[] The stem of each word, so "overdosing" and "overdose" both give "overdos".
+	 *  Only call it when stemsNames() is true
+	 */
+	public function stems( array $words ): array {
+		return array_map( fn ( string $word ) => $this->stemmer->stem( $word ), $words );
 	}
 
 	/**
@@ -134,6 +190,20 @@ class LanguageProfile {
 			return '';
 		}
 		return preg_replace( '/[\s\p{P}\p{S}\p{Z}\p{C}]+/u', '', mb_strtolower( $text ) ) ?? '';
+	}
+
+	/**
+	 * The key of foldKey() without the marks on Latin letters and after ICU's Latin-ASCII
+	 * transliteration, so "miguel bose" or "soren" finds a name written "Miguel Bosé" or "Søren".
+	 * Only Latin letters change: in other scripts, such as kana, a mark makes another letter.
+	 */
+	public function looseKey( string $text ): string {
+		// Latin-ASCII alone keeps a second mark that has no precomposed letter, as in "ẹ́".
+		self::$latinAscii ??= Transliterator::createFromRules(
+			':: NFD; [:Latin:] { [:Mn:]+ > ; :: NFC; :: [:Latin:] Latin-ASCII;'
+		);
+		$ascii = self::$latinAscii ? self::$latinAscii->transliterate( $text ) : false;
+		return $this->foldKey( $ascii === false ? $text : $ascii );
 	}
 
 	/**

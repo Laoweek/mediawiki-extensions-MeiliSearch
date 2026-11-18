@@ -31,11 +31,20 @@ class FullTextSearcher {
 	private IndexNames $indexNames;
 	/** @var array{locales?: string[]} */
 	private array $locales;
+	/** @var string[]|null Null to name no attributes */
+	private ?array $defaultSearchOn;
 
-	public function __construct( Client $client, IndexNames $indexNames, ?string $locale ) {
+	/**
+	 * @param Client $client
+	 * @param IndexNames $indexNames
+	 * @param string|null $locale
+	 * @param string[] $defaultSearchOn Schema::defaultSearchOn()
+	 */
+	public function __construct( Client $client, IndexNames $indexNames, ?string $locale, array $defaultSearchOn ) {
 		$this->client = $client;
 		$this->indexNames = $indexNames;
 		$this->locales = $locale === null ? [] : [ 'locales' => [ $locale ] ];
+		$this->defaultSearchOn = $defaultSearchOn;
 	}
 
 	/**
@@ -43,36 +52,161 @@ class FullTextSearcher {
 	 *
 	 * @param string $text Query text
 	 * @param string[] $filters Filter expressions, all of which must match
-	 * @param string[]|null $searchOn Attributes to search, or null for all searchable ones
+	 * @param string[]|null $searchOn Attributes to search, or null for the default ones
 	 * @param int $offset
 	 * @param int $limit
 	 * @param string[] $sort Meilisearch sort, strict only without query text
-	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool}
+	 * @param string[] $nameKeys Folded keys of the query text: pages with a name of one of these
+	 *  keys come first. None to rank all pages by relevance alone
+	 * @param string[] $stems Stems of the query's words, to also find names with other forms of
+	 *  them (StemmedNames). None to search the words as written only
+	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool, typos: int}
+	 *  Typos is the number of typos the best match needed, 0 when a name matched exactly
 	 * @throws MeiliSearchException
 	 */
 	public function search(
-		string $text, array $filters, ?array $searchOn, int $offset, int $limit, array $sort = []
+		string $text, array $filters, ?array $searchOn, int $offset, int $limit, array $sort = [],
+		array $nameKeys = [], array $stems = []
+	): array {
+		return $this->withDefaultSearchOn( fn () => $this->rankedSearch(
+			$text, $filters, $searchOn, $offset, $limit, $sort, $nameKeys, $stems ) );
+	}
+
+	/**
+	 * Runs a search with the default attributes, and again without naming any when the index
+	 * rejects them: until Sync has swapped in its rebuild, an index may lack an attribute that
+	 * the settings now make searchable.
+	 *
+	 * @param callable(): array $search
+	 * @return array What $search returns
+	 * @throws MeiliSearchException
+	 */
+	private function withDefaultSearchOn( callable $search ): array {
+		try {
+			return $search();
+		} catch ( MeiliSearchException $e ) {
+			if ( $this->defaultSearchOn === null || $e->getMeiliCode() !== 'invalid_search_attributes_to_search_on' ) {
+				throw $e;
+			}
+		}
+		$this->defaultSearchOn = null;
+		return $search();
+	}
+
+	/**
+	 * @see search()
+	 */
+	private function rankedSearch(
+		string $text, array $filters, ?array $searchOn, int $offset, int $limit, array $sort, array $nameKeys,
+		array $stems
 	): array {
 		$query = $this->pageQuery( $text, $filters, $searchOn );
 		if ( $sort ) {
 			$query['sort'] = $sort;
 		}
+		$query['showRankingScoreDetails'] = true;
+		$exactNames = new ExactNames( $this->client, $this->indexNames->pages() );
+		if ( $stems ) {
+			return $this->searchWithStems( $exactNames, $text, $query, $nameKeys, $stems, $offset, $limit );
+		}
+		if ( $offset === 0 && $limit > 0 && ( $nameKeys[0] ?? '' ) !== '' ) {
+			return $this->firstPage( $exactNames, $text, $query, $nameKeys, $limit );
+		}
+		$exactHits = $exactNames->find( $query, $nameKeys, Client::SEARCH_TIMEOUT );
+		$query = ExactNames::exclude( $query, $exactHits );
+		$shownExact = array_slice( $exactHits, $offset, $limit );
+		$offset = max( 0, $offset - count( $exactHits ) );
+		$limit -= count( $shownExact );
+
 		// Page mode counts every match exactly, offset mode only estimates the total.
-		if ( $limit > 0 && $offset % $limit === 0 ) {
-			$query['page'] = intdiv( $offset, $limit ) + 1;
+		if ( $limit === 0 || $offset % $limit === 0 ) {
+			$query['page'] = $limit === 0 ? 1 : intdiv( $offset, $limit ) + 1;
 			$query['hitsPerPage'] = $limit;
 		} else {
 			$query['offset'] = $offset;
 			$query['limit'] = $limit;
 		}
 		$response = $this->client->search( $this->indexNames->pages(), $query, Client::SEARCH_TIMEOUT );
-		$hits = $response['hits'];
+		$hits = array_merge( $shownExact, $response['hits'] );
 
 		return [
 			'hits' => $hits,
 			'snippets' => $this->snippets( $text, array_column( $hits, 'id' ) ),
-			'total' => (int)( $response['totalHits'] ?? $response['estimatedTotalHits'] ),
+			'total' => count( $exactHits ) + (int)( $response['totalHits'] ?? $response['estimatedTotalHits'] ),
 			'approximate' => !isset( $response['totalHits'] ),
+			'typos' => $exactHits ? 0 : (int)( $response['hits'][0]['_rankingScoreDetails']['typo']['typoCount'] ?? 0 ),
+		];
+	}
+
+	/**
+	 * The first page in one request to the pages index, see ExactNames::firstPage().
+	 *
+	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool, typos: int}
+	 * @throws MeiliSearchException
+	 */
+	private function firstPage(
+		ExactNames $exactNames, string $text, array $query, array $nameKeys, int $limit
+	): array {
+		$page = $exactNames->firstPage( $query, $nameKeys, $limit, Client::SEARCH_TIMEOUT );
+		$hits = $page['hits'];
+		$response = $page['response'];
+		$bestMatch = $response['hits'][0] ?? [];
+		return [
+			'hits' => $hits,
+			'snippets' => $this->snippets( $text, array_column( $hits, 'id' ) ),
+			// The pages named like the query match it too, so they are among these.
+			'total' => max( (int)$response['totalHits'], count( $hits ) ),
+			'approximate' => false,
+			'typos' => $page['exact'] ? 0 : (int)( $bestMatch['_rankingScoreDetails']['typo']['typoCount'] ?? 0 ),
+		];
+	}
+
+	/**
+	 * Any page of results in one request: the pages named like the query, then the main and the
+	 * stemmed matches merged (StemmedNames). Both lists are read from their first match, so each
+	 * page of results continues the one before it.
+	 *
+	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool, typos: int}
+	 * @throws MeiliSearchException
+	 */
+	private function searchWithStems(
+		ExactNames $exactNames, string $text, array $query, array $nameKeys, array $stems, int $offset, int $limit
+	): array {
+		$index = $this->indexNames->pages();
+		// The pages named like the query come first, so both lists may hold up to LIMIT of them.
+		$window = $offset + $limit + ExactNames::LIMIT;
+		$query['showRankingScore'] = true;
+		$queries = $exactNames->queries( $query, $nameKeys );
+		$queries[] = [ 'indexUid' => $index, 'page' => 1, 'hitsPerPage' => $window ] + $query;
+		$queries[] = [ 'indexUid' => $index ] + StemmedNames::query( $query, $stems, $window );
+		$optional = array_merge( ExactNames::optional( $queries ), [ count( $queries ) - 1 ] );
+		$results = ( new MultiSearch( $this->client ) )->run( $queries, $optional, Client::SEARCH_TIMEOUT );
+		$stemmed = array_pop( $results );
+		$stemmedHits = $stemmed['hits'];
+		$response = array_pop( $results );
+		$exactHits = ExactNames::merge( $results );
+
+		$exactIds = array_flip( array_column( $exactHits, 'id' ) );
+		$notExact = static fn ( array $hit ) => !isset( $exactIds[$hit['id']] );
+		$others = StemmedNames::merge(
+			array_values( array_filter( $response['hits'], $notExact ) ),
+			array_values( array_filter( $stemmedHits, $notExact ) ),
+			$window
+		);
+		$hits = array_slice( array_merge( $exactHits, $others ), $offset, $limit );
+		// Counted over the whole stemmed list, so the total does not grow from page to page. A
+		// page that the main search finds beyond the fetched hits is counted twice.
+		$mainIds = array_flip( array_column( $response['hits'], 'id' ) );
+		$stemmedOnly = count( array_filter( $stemmedHits, static fn ( array $hit ) =>
+			!isset( $mainIds[$hit['id']] ) && !isset( $exactIds[$hit['id']] )
+		) ) + max( 0, (int)( $stemmed['estimatedTotalHits'] ?? 0 ) - count( $stemmedHits ) );
+		return [
+			'hits' => $hits,
+			'snippets' => $this->snippets( $text, array_column( $hits, 'id' ) ),
+			// The pages named like the query match it too, so the main total counts them.
+			'total' => max( (int)$response['totalHits'], count( $exactHits ) ) + $stemmedOnly,
+			'approximate' => $stemmedOnly > 0,
+			'typos' => $exactHits ? 0 : (int)( $response['hits'][0]['_rankingScoreDetails']['typo']['typoCount'] ?? 0 ),
 		];
 	}
 
@@ -91,6 +225,16 @@ class FullTextSearcher {
 	 * @throws MeiliSearchException
 	 */
 	public function searchSorted(
+		string $text, array $filters, ?array $searchOn, string $field, bool $descending, int $offset, int $limit
+	): array {
+		return $this->withDefaultSearchOn( fn () => $this->sortedSearch(
+			$text, $filters, $searchOn, $field, $descending, $offset, $limit ) );
+	}
+
+	/**
+	 * @see searchSorted()
+	 */
+	private function sortedSearch(
 		string $text, array $filters, ?array $searchOn, string $field, bool $descending, int $offset, int $limit
 	): array {
 		$query = [
@@ -112,6 +256,7 @@ class FullTextSearcher {
 			'snippets' => [],
 			'total' => min( (int)$response['totalHits'], self::MAX_SORTED_HITS ),
 			'approximate' => false,
+			'typos' => 0,
 		];
 		if ( !$ids ) {
 			return $result;
@@ -180,6 +325,7 @@ class FullTextSearcher {
 		if ( $filters ) {
 			$restrictions['filter'] = $filters;
 		}
+		$searchOn ??= $this->defaultSearchOn;
 		if ( $searchOn !== null ) {
 			$restrictions['attributesToSearchOn'] = $searchOn;
 		}

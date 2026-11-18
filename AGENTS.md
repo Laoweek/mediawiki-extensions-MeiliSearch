@@ -1,9 +1,9 @@
 # MeiliSearch
 
 A MediaWiki 1.43+ extension that replaces the built-in search with Meilisearch: search-box
-suggestions, Enter, Special:Search and the search APIs, with indexing on edits, a cron-driven
-`MeiliSearch:Sync` that builds and swaps indexes, a status page and a fallback to the database
-search.
+suggestions, Enter, Special:Search and the search APIs, with indexing on edits, a
+`MeiliSearch:Sync` that runs from cron or the job queue and builds and swaps indexes, a status page
+and a fallback to the database search.
 
 - The repository root is the extension. `README.md` is the overview for wiki operators,
   `docs/operations.md` and `docs/how-it-works.md` hold the details, and `CONTRIBUTING.md` is the

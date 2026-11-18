@@ -7,11 +7,19 @@ use MediaWiki\Extension\MeiliSearch\MeiliSearchException;
 use Wikimedia\ObjectCache\BagOStuff;
 
 /**
- * Circuit breaker kept in the local server cache: after a backend failure, searches on this
- * server go to the database for 30 seconds instead of waiting for Meilisearch timeouts.
+ * Circuit breaker kept in the local server cache: when Meilisearch cannot be reached, or keeps
+ * timing out, searches on this server go to the database for 30 seconds instead of waiting for
+ * Meilisearch timeouts.
  */
 class Breaker {
 	private const OPEN_SECONDS = 30;
+	/**
+	 * A busy server, for example while it indexes a build, answers a few requests late. Only
+	 * this many timeouts within TIMEOUT_WINDOW seconds open the breaker, so one late answer does
+	 * not send every search on this server to the database.
+	 */
+	private const TIMEOUTS_TO_OPEN = 3;
+	private const TIMEOUT_WINDOW = 30;
 
 	private BagOStuff $cache;
 	private IndexNames $indexNames;
@@ -34,7 +42,8 @@ class Breaker {
 	}
 
 	/**
-	 * Trips the breaker when the failure means the backend is unusable. Rejected requests
+	 * Trips the breaker when the failure means the backend is unusable: at once when it cannot
+	 * be reached or fails, after repeated timeouts when it is slow. Rejected requests
 	 * (`invalid_*` codes) do not trip it, so one malformed query cannot switch every search
 	 * on this server to the database.
 	 */
@@ -43,10 +52,16 @@ class Breaker {
 		if ( $code !== null && str_starts_with( $code, 'invalid_' ) ) {
 			return;
 		}
+		if ( $e->isTimeout() ) {
+			$timeouts = $this->cache->incrWithInit( $this->key( 'timeouts' ), self::TIMEOUT_WINDOW );
+			if ( $timeouts !== false && $timeouts < self::TIMEOUTS_TO_OPEN ) {
+				return;
+			}
+		}
 		$this->trip( $e->getMessage() );
 	}
 
-	private function key(): string {
-		return $this->cache->makeKey( 'meilisearch-breaker', $this->indexNames->prefix() );
+	private function key( string $what = 'open' ): string {
+		return $this->cache->makeKey( 'meilisearch-breaker', $what, $this->indexNames->prefix() );
 	}
 }

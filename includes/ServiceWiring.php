@@ -2,6 +2,7 @@
 
 use MediaWiki\Extension\MeiliSearch\Client;
 use MediaWiki\Extension\MeiliSearch\Document\DocumentBuilder;
+use MediaWiki\Extension\MeiliSearch\Document\IncomingLinks;
 use MediaWiki\Extension\MeiliSearch\Indexer;
 use MediaWiki\Extension\MeiliSearch\IndexNames;
 use MediaWiki\Extension\MeiliSearch\IndexState;
@@ -10,6 +11,8 @@ use MediaWiki\Extension\MeiliSearch\Misses\MissRecorder;
 use MediaWiki\Extension\MeiliSearch\Schema;
 use MediaWiki\Extension\MeiliSearch\Search\Breaker;
 use MediaWiki\Extension\MeiliSearch\StatusReport;
+use MediaWiki\Extension\MeiliSearch\Sync\Syncer;
+use MediaWiki\Extension\MeiliSearch\Sync\SyncTrigger;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
 
@@ -34,8 +37,13 @@ return [
 			$services->getWikiPageFactory(),
 			$services->getRepoGroup(),
 			$services->getSearchEngineFactory(),
+			$services->get( 'MeiliSearch.IncomingLinks' ),
 			LoggerFactory::getInstance( 'MeiliSearch' )
 		);
+	},
+
+	'MeiliSearch.IncomingLinks' => static function ( MediaWikiServices $services ): IncomingLinks {
+		return new IncomingLinks( $services->getLinksMigration() );
 	},
 
 	'MeiliSearch.Indexer' => static function ( MediaWikiServices $services ): Indexer {
@@ -43,6 +51,7 @@ return [
 			$services->get( 'MeiliSearch.Client' ),
 			$services->get( 'MeiliSearch.IndexState' ),
 			$services->get( 'MeiliSearch.DocumentBuilder' ),
+			$services->get( 'MeiliSearch.IncomingLinks' ),
 			$services->getConnectionProvider(),
 			$services->getJobQueueGroup(),
 			LoggerFactory::getInstance( 'MeiliSearch' )
@@ -79,7 +88,8 @@ return [
 			$contentLanguage,
 			$hasOwnVariants || !$parentLanguage ? $contentLanguage : $parentLanguage,
 			$converterFactory,
-			$services->getHookContainer()
+			$services->getHookContainer(),
+			$services->getMainConfig()->get( 'MeiliSearchStemming' )
 		);
 	},
 
@@ -109,7 +119,34 @@ return [
 			$services->getMainConfig(),
 			$services->getConnectionProvider(),
 			$services->get( 'MeiliSearch.Breaker' ),
-			$services->getLocalServerObjectCache()
+			$services->getLocalServerObjectCache(),
+			$services->get( 'MeiliSearch.SyncTrigger' )
+		);
+	},
+
+	'MeiliSearch.Syncer' => static function ( MediaWikiServices $services ): Syncer {
+		return new Syncer(
+			$services->get( 'MeiliSearch.Client' ),
+			$services->get( 'MeiliSearch.IndexNames' ),
+			$services->get( 'MeiliSearch.IndexState' ),
+			$services->get( 'MeiliSearch.Schema' ),
+			$services->get( 'MeiliSearch.Indexer' ),
+			$services->get( 'MeiliSearch.IncomingLinks' ),
+			$services->get( 'MeiliSearch.MissRecorder' ),
+			$services->getConnectionProvider(),
+			$services->getMainConfig()
+		);
+	},
+
+	'MeiliSearch.SyncTrigger' => static function ( MediaWikiServices $services ): SyncTrigger {
+		return new SyncTrigger(
+			$services->getMainConfig(),
+			$services->get( 'MeiliSearch.IndexState' ),
+			$services->get( 'MeiliSearch.Schema' ),
+			$services->get( 'MeiliSearch.IndexNames' ),
+			$services->getJobQueueGroup(),
+			$services->getLocalServerObjectCache(),
+			LoggerFactory::getInstance( 'MeiliSearch' )
 		);
 	},
 ];

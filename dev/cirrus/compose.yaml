@@ -1,0 +1,43 @@
+# CirrusSearch on the same database as wiki-en, see "CirrusSearch" in ../README.md.
+# A project of its own, so that it never recreates the services of ../compose.yaml. It joins their
+# network to reach the database `db`.
+name: meilisearch-dev-cirrus
+
+services:
+  elasticsearch:
+    build: ./elasticsearch
+    image: meilisearch-dev/elasticsearch-cirrus:7.10.2
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: -Xms2g -Xmx2g
+      # CirrusSearch creates its indexes with their settings and mappings.
+      action.auto_create_index: "false"
+    ulimits:
+      nofile: 65536
+    ports:
+      - 127.0.0.1:9201:9200
+    volumes:
+      - elasticsearch:/usr/share/elasticsearch/data
+    restart: unless-stopped
+
+  wiki-en-cirrus:
+    build: ./mediawiki
+    image: meilisearch-dev/mediawiki-cirrus:1.43
+    depends_on: [elasticsearch]
+    environment:
+      MW_CONFIG_FILE: /srv/cirrus/LocalSettings.php
+      DEV_DB_ROOT_PASSWORD: ${DEV_DB_ROOT_PASSWORD:-dev-root-password-not-a-secret}
+    ports:
+      - 127.0.0.1:8092:80
+    volumes:
+      - .:/srv/cirrus:ro
+    networks: [default, wikis]
+    restart: unless-stopped
+
+networks:
+  wikis:
+    name: meilisearch-dev_default
+    external: true
+
+volumes:
+  elasticsearch:

@@ -84,8 +84,13 @@ class Client {
 			self::WRITE_TIMEOUT );
 	}
 
+	/**
+	 * Changes fields of documents that exist and leaves the other fields. Never creates documents,
+	 * so an update that races with a deletion or reaches a build before the page cannot leave a
+	 * document with only these fields.
+	 */
 	public function updateDocuments( string $index, array $documents ): array {
-		return $this->request( 'PUT', $this->indexPath( $index, 'documents' ), $documents,
+		return $this->request( 'PUT', $this->indexPath( $index, 'documents?skipCreation=true' ), $documents,
 			self::WRITE_TIMEOUT );
 	}
 

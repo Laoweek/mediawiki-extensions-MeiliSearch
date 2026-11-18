@@ -12,10 +12,12 @@ code changes, this page explains the layout and the checks.
 | `includes/Document/` | turns a page and its parser output into index documents |
 | `includes/Search/` | full-text search, query syntax, snippets, the circuit breaker |
 | `includes/Hooks/` | indexing on edits, Enter (near match), descriptions, recorded misses |
-| `maintenance/Sync.php` | builds, swaps and repairs the indexes, run from cron |
+| `includes/Sync/` | Sync, which builds, swaps and repairs the indexes, and the check that queues it as a job |
+| `maintenance/Sync.php` | runs Sync from cron or by hand |
 | `maintenance/EvaluateSearch.php` | scores search against a list of queries and expected pages |
 | `tests/e2e/` | the end-to-end test and its made-up English and Chinese wikis |
 | `scripts/lint.sh` | the static checks |
+| `dev/` | a local wiki with a real public corpus, a local CirrusSearch, and the benchmark that compares them, see `dev/README.md` |
 | `docs/` | operations and internals |
 
 ## Ground rules
@@ -47,7 +49,9 @@ You need Docker, `curl` and `jq`. Each must pass before a pull request is merged
 `tests/e2e/run.sh` installs a throwaway MediaWiki with SQLite and a throwaway Meilisearch,
 imports the fixture wiki, builds the index and checks every search surface over HTTP, including
 live edits, deletions, recorded misses and the fallback while Meilisearch is stopped. It binds
-`127.0.0.1:8080` and `127.0.0.1:7700`, so stop anything else on those ports first. Pick the images
+`127.0.0.1:8080` and `127.0.0.1:7700`. When something else uses those ports, pick others with
+`E2E_MW_PORT` and `E2E_MEILI_PORT`, and to run beside another run from a separate checkout, also
+give its containers another name prefix with `E2E_NAME` (default `e2e`). Pick the images
 with `MEDIAWIKI_TEST_IMAGE` (default `mediawiki:1.43`) and `MEILISEARCH_TEST_IMAGE` (default
 `getmeili/meilisearch:v1.56`), for example
 `MEDIAWIKI_TEST_IMAGE=mediawiki:1.46 tests/e2e/run.sh zh`.

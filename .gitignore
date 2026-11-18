@@ -5,3 +5,5 @@ composer.lock
 .idea/
 .vscode/
 .claude/settings.local.json
+/dev/data/
+/dev/bench/results/

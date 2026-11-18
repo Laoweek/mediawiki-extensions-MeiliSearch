@@ -301,6 +301,33 @@ Use the preview button to check your changes before saving.</text>
     </revision>
   </page>
   <page>
+    <title>Help:Search tips/Keywords</title>
+    <ns>12</ns>
+    <revision>
+      <timestamp>2026-01-21T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">A keyword before a colon narrows a search, for example to the pages of one category.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Lighthouse log</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-22T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>text</model>
+      <format>text/plain</format>
+      <text xml:space="preserve">Lighthouse log, kept by the keeper on duty.
+Lamp lit at dusk. Wind from the west, light rain.</text>
+    </revision>
+  </page>
+  <page>
     <title>Template:Lumen Harbor navigation</title>
     <ns>10</ns>
     <revision>
@@ -355,6 +382,150 @@ Navigation box for places in Lumen Harbor. Add it to the end of a page about a p
       <model>wikitext</model>
       <format>text/x-wiki</format>
       <text xml:space="preserve">#REDIRECT [[Brindlewood Library]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Saltmarsh Garden</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-21T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Saltmarsh Garden''' is a walled garden beside the [[Saltmarsh Gate]].</text>
+    </revision>
+  </page>
+  <page>
+    <title>Saltmarsh Gate</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-22T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Saltmarsh Gate''' is a stone arch on the coast road out of town. Walkers pass under it on their way to the walled garden by the estuary, and carts once paid a toll there.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Gull Rock Lighthouse</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-23T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Gull Rock Lighthouse''' is a white tower on the outer breakwater, lit since 1902.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Keeper&apos;s Cottage</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-24T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Keeper's Cottage''' is the stone house on the islet at the mouth of the bay, where the families of the lamp keepers lived.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Gull Rock</title>
+    <ns>0</ns>
+    <redirect title="Keeper&apos;s Cottage" />
+    <revision>
+      <timestamp>2026-01-25T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">#REDIRECT [[Keeper's Cottage]]</text>
+    </revision>
+  </page>
+  <page>
+    <title>Søren Kiln</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-26T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Søren Kiln''' is a brick kiln on the east bank, named after the potter who fired its first load.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Adẹ́ Orchard</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-26T09:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Adẹ́ Orchard''' is a walled orchard of quince and medlar trees above the ferry landing.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Gilding Workshop</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-26T10:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Gilding Workshop''' is where the picture frames of the reading rooms get their gold leaf.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Weavers Guild</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-26T11:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Weavers Guild''' keeps the looms of the old mill running on market days.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Lumière Hall</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-27T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Lumière Hall''' is the concert hall of the harbour school. Its name is often written [[Lumiere Hall]], which is another building.</text>
+    </revision>
+  </page>
+  <page>
+    <title>Lumiere Hall</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-28T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">'''Lumiere Hall''' is a warehouse by the ferry slip, used for markets in winter.</text>
     </revision>
   </page>
 </mediawiki>

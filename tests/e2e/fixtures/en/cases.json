@@ -5,7 +5,10 @@
 		{ "id": "C1", "about": "title prefix, one suggestion per page", "query": "Brindle", "first": "Brindlewood Library", "absent": [ "Brindlewood Public Library" ] },
 		{ "id": "C2", "about": "display title", "query": "Mirabel Obs", "first": "Station 7" },
 		{ "id": "C3", "about": "namespace prefix", "query": "Help:Edit", "first": "Help:Editing basics" },
-		{ "id": "C4", "about": "category rank breaks a tie", "query": "Copper Bell", "first": "Copper Bell (song)" }
+		{ "id": "C4", "about": "category rank breaks a tie", "query": "Copper Bell", "first": "Copper Bell (song)" },
+		{ "id": "C8", "about": "a typo in a word of four letters", "query": "Lumn Harbor", "first": "Lumen Harbor" },
+		{ "id": "C6", "about": "the more linked of two equally good matches comes first", "query": "Saltmarsh", "first": "Saltmarsh Gate" },
+		{ "id": "C7", "about": "a redirect named like the query, in other case, before a title that starts with it", "query": "gull rock", "first": "Gull Rock", "rest_first": "Keeper's Cottage" }
 	],
 	"completion_redirect": { "id": "C5", "about": "redirect whose name is not a prefix of its target", "query": "Old Archive", "title": "Brindlewood Library", "matched_title": "Old Archive House" },
 	"fulltext": [
@@ -14,7 +17,27 @@
 		{ "id": "F3", "about": "matched redirect", "query": "Old Archive House", "first": "Brindlewood Library", "redirect": "Old Archive House" },
 		{ "id": "F4", "about": "navbox text is not indexed", "query": "zephyrine", "contains": [ "Lantern Festival" ], "absent": [ "Brindlewood Library", "Lumen Harbor" ] },
 		{ "id": "F5", "about": "category rank breaks a tie", "query": "Copper Bell", "first": "Copper Bell (song)" },
-		{ "id": "F6", "about": "title, redirects and text all match", "query": "library", "contains": [ "Brindlewood Library" ] }
+		{ "id": "F6", "about": "title, redirects and text all match", "query": "library", "contains": [ "Brindlewood Library" ] },
+		{ "id": "F9", "about": "the more linked of two equally good matches comes first", "query": "saltmarsh", "first": "Saltmarsh Gate" },
+		{ "id": "F10", "about": "the page with a redirect named like the query before a title that starts with it", "query": "gull rock", "first": "Keeper's Cottage", "redirect": "Gull Rock" },
+		{ "id": "K1", "about": "hastemplate with a quoted name", "query": "hastemplate:\"Lumen Harbor navigation\"", "contains": [ "Brindlewood Library", "Lumen Harbor" ], "absent": [ "Station 7" ] },
+		{ "id": "K2", "about": "hastemplate in capitals with underscores, and incategory, both must match", "query": "incategory:\"Buildings in Lumen Harbor\" HASTEMPLATE:Lumen_Harbor_navigation", "contains": [ "Brindlewood Library" ], "absent": [ "Lumen Harbor", "Station 7", "Quartz Mill" ] },
+		{ "id": "K3", "about": "negated hastemplate", "query": "harbor -hastemplate:\"Lumen Harbor navigation\"", "contains": [ "Harbor Lights" ], "absent": [ "Brindlewood Library", "Lumen Harbor" ] },
+		{ "id": "K4", "about": "linksto", "query": "linksto:\"Harbor Lights\"", "contains": [ "Harbor", "Lumen Harbor", "Copper Bell (song)" ], "absent": [ "Harbor Lights", "Brindlewood Library" ] },
+		{ "id": "K5", "about": "negated linksto", "query": "harbor -linksto:\"Lumen Harbor\"", "contains": [ "Harbor", "Lumen Harbor" ], "absent": [ "Harbor Lights", "Brindlewood Library" ] },
+		{ "id": "K6", "about": "negated incategory", "query": "harbor -incategory:Festivals", "contains": [ "Harbor Bridge" ], "absent": [ "Harbor Lights" ] },
+		{ "id": "K7", "about": "subpageof searches the namespace of its title", "query": "subpageof:\"Help:Search tips\"", "contains": [ "Help:Search tips/Keywords" ], "absent": [ "Help:Search tips" ] },
+		{ "id": "K8", "about": "inlanguage", "query": "inlanguage:en", "contains": [ "Brindlewood Library" ] },
+		{ "id": "K9", "about": "negated inlanguage", "query": "harbor -inlanguage:en", "absent": [ "Harbor Lights", "Lumen Harbor" ] },
+		{ "id": "K10", "about": "contentmodel", "query": "contentmodel:text", "contains": [ "Lighthouse log" ], "absent": [ "Brindlewood Library" ] },
+		{ "id": "K11", "about": "negated contentmodel", "query": "lighthouse -contentmodel:wikitext", "contains": [ "Lighthouse log" ], "absent": [ "Harbor Lights" ] },
+		{ "id": "F11", "about": "a misspelled query that still finds the page offers the corrected words", "query": "brindlewod library", "first": "Brindlewood Library", "suggestion": "brindlewood library" },
+		{ "id": "F12", "about": "a last word missing a letter is corrected to the whole word, not its matched start", "query": "brindlewod", "first": "Brindlewood Library", "suggestion": "brindlewood" },
+		{ "id": "F13", "about": "a typo in a word of four letters", "query": "lumn harbor", "first": "Lumen Harbor", "suggestion": "lumen harbor" },
+		{ "id": "F14", "about": "the page named with the typed accents before a more linked page named without them", "query": "Lumière Hall", "first": "Lumière Hall" },
+		{ "id": "F15", "about": "the words of a title in other forms, with stemming", "query": "gilded workshops", "first": "Gilding Workshop" },
+		{ "id": "F16", "about": "a stem does not match a name that is one typo from it", "query": "gilded workshops", "absent": [ "Weavers Guild" ] },
+		{ "id": "K12", "about": "Did you mean keeps the keywords", "query": "quorvexil brindlewood hastemplate:\"Lumen Harbor navigation\"", "suggestion": "Brindlewood Library hastemplate:\"Lumen Harbor navigation\"" }
 	],
 	"prefix": { "id": "F7", "query": "coastal prefix:Copper", "plain_query": "coastal", "prefix": "Copper" },
 	"sort_query": "harbor",
@@ -30,11 +53,16 @@
 		{ "id": "G4", "about": "display title", "query": "mirabel observatory", "target": "Station 7" },
 		{ "id": "G5", "about": "two pages fold to the same key, so no jump", "query": "night.owl", "target": null },
 		{ "id": "G9", "about": "a code that starts a section heading goes to that section", "query": "b-12", "target": "Harbor Lights#B-12 Night crossing" },
-		{ "id": "G10", "about": "a code without its separator does not go to the section", "query": "b12", "target": null }
+		{ "id": "G10", "about": "a code without its separator does not go to the section", "query": "b12", "target": null },
+		{ "id": "G11", "about": "accents of Latin letters, typed without them", "query": "soren kiln", "target": "Søren Kiln" },
+		{ "id": "G12", "about": "a Latin letter with two marks, one without a precomposed form, typed without them", "query": "ade orchard", "target": "Adẹ́ Orchard" }
 	],
 	"edit": { "title": "Quartz Mill", "file": "edit.wiki", "old_word": "oldspindle", "new_word": "newspindle", "section": "Restoration", "fallback_word": "gearloom" },
 	"delete": { "title": "Tidewater Ferry", "word": "barnaclewort" },
 	"miss": "xylophonequasar",
+	"miss_resolved": { "query": "brine loft", "title": "Brïne Loft" },
+	"index_from_before": { "query": "gull rock", "first": "Keeper's Cottage", "stems_query": "gilded workshops" },
+	"link_counts": { "id": "L1", "query": "Saltmarsh", "target": "Saltmarsh Garden", "linking_pages": [ "Estuary walk", "Toll road" ] },
 	"fallback": { "query": "vellumark", "title": "Brindlewood Library" },
 	"evaluate": [ "completion:0.65", "fulltext:0.8", "go:0.6" ]
 }

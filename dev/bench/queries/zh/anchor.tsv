@@ -1,0 +1,251 @@
+query	targets	split
+《獨立報》	獨立報 (英國)	tune
+路線編號	車站編號	holdout
+天主教教宗	教宗	holdout
+舞台演員	演員	tune
+重櫻	大日本帝国	tune
+明太祖洪武十三年	中國	tune
+罗马教宗	教宗	holdout
+Oscars.org	奥斯卡金像奖	tune
+武良媛	唐玄宗	tune
+汉民	汉族	tune
+伦敦奧運会	2012年夏季奥林匹克运动会	holdout
+全铁	铁	holdout
+一等站	中华人民共和国铁路车站	tune
+美國郵區編號s	美國郵區編號	tune
+Gaon Chart榜单	Circle Chart	holdout
+南海阳江海上	南海	holdout
+蔡中文	蔡英文	holdout
+時尚模特兒	模特兒	holdout
+BBC英國廣播公司	英国广播公司	holdout
+唐廷	唐朝	holdout
+沙俄	俄罗斯帝国	holdout
+民主進步黨人	民主進步黨	tune
+波士頓市	波士顿	holdout
+СПб.	圣彼得堡	holdout
+克勒兹	克勒兹省	tune
+清華学校	清华大学	holdout
+爱丁堡公爵夫人伊丽莎白公主	伊丽莎白二世	tune
+处死	死刑	tune
+工黨副全國競選總監	工党 (英国)	tune
+二前锋	前鋒 (足球)	holdout
+中华人民共和国驻乌克兰特命全权大使	中国驻乌克兰大使列表	holdout
+中华人民共和国国务院门户网站	中华人民共和国国务院	tune
+史记·殷本纪	史记	tune
+民主進步黨中央黨部	民主進步黨	holdout
+Shijiazhuang	石家庄市	holdout
+08北京奧運	2008年夏季奥林匹克运动会	holdout
+高句驪	高句丽	holdout
+华盛顿州西雅图	西雅圖	tune
+英格蘭冠军聯賽	英格蘭足球冠軍聯賽	holdout
+GNIS代碼	地名信息系统	holdout
+週刊ファミコン通信	Fami通	tune
+苏州LNG主场	苏州市	holdout
+ESPN Latin America	ESPN	holdout
+俄國東正教駐北京傳教團	东正教北京传道团	tune
+自由民主黨	自由民主党 (日本)	holdout
+五代时期	五代十国	holdout
+印度籍	印度	tune
+前250名	互联网电影数据库	tune
+布希總統	乔治·沃克·布什	tune
+大英帝國榮譽官佐勳章	大英帝國勳章	holdout
+現代日语	日语	tune
+孔子畏匡	孔子	holdout
+鄂圖曼帝国	奥斯曼帝国	tune
+奥地利國防部	奥地利	holdout
+文武官員	台灣民間信仰	tune
+上海愛奇藝文化傳媒有限公司	爱奇艺	tune
+柯本氣候分類圖	柯本气候分类法	tune
+被摧毀的城市	鬼鎮	tune
+德川軍	江户幕府	holdout
+动画作品	动画	holdout
+《独立报	獨立報 (英國)	holdout
+英格蘭足球超级聯賽	英格兰足球超级联赛	tune
+臺大竹北校區	國立臺灣大學	holdout
+NBA球隊	NBA	tune
+虫子	昆虫	holdout
+瑪麗·路易莎，法兰西皇后	瑪麗·路易絲 (帕爾馬女公爵)	holdout
+中央陸軍軍官學校	陸軍軍官學校	holdout
+暹國	泰国	holdout
+彈鋼琴	钢琴	holdout
+省嵬城址	省嵬城	holdout
+草類	禾本科	holdout
+2012年 英国伦敦	2012年夏季奥林匹克运动会	tune
+福布斯財富排行榜	福布斯	holdout
+民主進步黨黨章	民主進步黨	holdout
+Windows XP/Vista/7	Windows	tune
+Quammen (2007)	卡尔·林奈	holdout
+里斯-奥朗日斯 Ris-Orangis	里斯-奥朗日斯	holdout
+北美洲原住民族	美洲原住民	holdout
+分組點票	香港立法會	tune
+不列顛殖民帝國	大英帝国	tune
+同治年間	同治	tune
+十項標準	世界遗产	tune
+IGN Italia	IGN	holdout
+藏胞	藏族	holdout
+外小行星帶	主小行星帶	holdout
+數位音樂	數位音樂下載	tune
+翰林學士院	翰林院	tune
+時代	時代雜誌	holdout
+盎格鲁-撒克逊主义	工党 (英国)	holdout
+纳粹德國	納粹德國	tune
+日本电视	日本電視台	tune
+2019年修例風波	反對逃犯條例修訂草案運動	tune
+春秋晚期	春秋时期	tune
+國立臺灣師範大學歷史學系	國立臺灣師範大學	holdout
+綜藝遊戲節目	綜藝節目	tune
+教育節目	教育	tune
+美国第38任总统	美国总统	tune
+克羅地亞共和國	克罗地亚	tune
+洪武年间	洪武	holdout
+年榜	Oricon公信榜	tune
+立法會秘書處	香港立法會	tune
+seconda guerra mondiale	第二次世界大战	tune
+世界各國	世界政區索引	holdout
+中國抗戰	中国抗日战争	tune
+日本統治時代的臺灣	台灣日治時期	tune
+獨立議員	無黨籍	holdout
+北約口徑	北大西洋公约组织	holdout
+削球	网球	holdout
+无锡市区	无锡市	holdout
+佩特拉·马蒂奇	佩德拉·馬蒂奇	holdout
+商代早期	商朝	tune
+魏軍	曹魏	holdout
+US Hot 100	告示牌百大單曲榜	tune
+文匯報	文汇报 (香港)	tune
+FTV	民間全民電視公司	tune
+cuhk.edu.hk	香港中文大學	holdout
+OBE勳銜	大英帝國勳章	holdout
+Bombay	孟买	holdout
+軍事部	中華民國國防部	holdout
+冰上曲棍球員	冰球	tune
+金球獎迷你影集或電視電影類最佳男主角	金球獎	tune
+好萊塢報導印度	荷里活報道	tune
+德克薩斯州聯邦眾議員選舉	美国众议院	tune
+东海海域	东海	tune
+右投	投手	holdout
+台灣微軟	微软	holdout
+清仁宗嘉庆十五年	中國	tune
+US State Department	美国国务院	holdout
+东映动画官方YouTube频道	YouTube	holdout
+史克威尔艾尼克斯第一制作部	史克威尔艾尼克斯	holdout
+GNU GPL v2	GNU通用公共许可证	holdout
+防守中场	中场	holdout
+ZIP代码	美國郵區編號	holdout
+Sunnī Islam	遜尼派	tune
+英資	英国	holdout
+加翁	Circle Chart	holdout
+国产值	国内生产总值	tune
+贝尔热拉克战役	貝傑拉克戰役	holdout
+12cm單曲	單曲	holdout
+空中巴士A330ceo	空中客车A330	tune
+納粹德国	納粹德國	tune
+農務	农业	holdout
+共和党籍	共和黨 (美國)	tune
+国家民族主义	民族主義	tune
+漢初	汉朝	holdout
+The Clarendon Press	牛津大學出版社	tune
+香港電台中文歌曲龍虎榜	香港電台	tune
+海軍大佐	上校	tune
+薩爾特，索萊姆	萨尔特省	holdout
+Netflix Media Center	Netflix	holdout
+中大	香港中文大學	tune
+Oricon單曲公信榜	Oricon公信榜	tune
+國外	美国	holdout
+喬治布殊	乔治·沃克·布什	tune
+Amazon.fr	亞馬遜公司	tune
+日本宣布無條件投降	日本投降	holdout
+申月	干支	tune
+蕭壠香科	佳里金唐殿蕭壠香	holdout
+帝都·東京	东京	tune
+abbrev.	縮寫	tune
+綠色公共小巴	香港小型巴士	holdout
+數學甲	数学	holdout
+國家或地區	世界政區索引	tune
+主席盃	香港主席盃	holdout
+鳥類物種	鸟	tune
+西五區	UTC−05:00	tune
+2016年里约夏奥	2016年夏季奧林匹克運動會	holdout
+國立臺灣師範大學臺灣語文學系	國立臺灣師範大學	tune
+Android 4.1.2	Android	tune
+英國女皇	英国君主	tune
+時代雜志	時代雜誌	tune
+重庆市陈家坪	重庆市	tune
+印度滾石雜誌	滾石 (雜誌)	holdout
+Gaon年度Top 100	Circle Chart	tune
+西方盟軍	同盟國 (第二次世界大戰)	holdout
+独立参选人	無黨籍	holdout
+納沃拉托	納沃拉托 (錫那羅亞州)	tune
+明武宗正德五年	中國	holdout
+农业区	农业	holdout
+民國成立	中華民國大陸時期	holdout
+2016年 巴西里約熱內盧	2016年夏季奧林匹克運動會	tune
+奧地利帝國和匈牙利王國	奥匈帝国	tune
+medieval	中世纪	tune
+唐納·J·川普	唐納·川普	holdout
+SBSfunE	SBS (韓國)	tune
+動態影像	电影	tune
+希腊神話	希腊神话	holdout
+緬因州聯邦眾議員全部2個議席	美国众议院	holdout
+国民革命军北伐战争	國民革命軍北伐	holdout
+科羅拉多州聯邦眾議員全部8個議席	美国众议院	tune
+西北老油田	玉门油田	holdout
+1080i60fps	1080i	tune
+MBC廣播電視中心	文化廣播公司	tune
+全面抗战	中国抗日战争	holdout
+拖后组织核心	中场	tune
+击剑运动员	击剑	holdout
+希臘文paradeisos	希腊语	holdout
+左投	投手	holdout
+SP特警 革命篇	SP (電視劇)	tune
+生色	金	holdout
+新华观点	新华网	tune
+布鲁克巴	不丹	holdout
+Nitro PDF Reader	Nitro PDF	holdout
+中文（粤语）	粤语	holdout
+Reuters Africa	路透社	holdout
+operating systems	操作系统	holdout
+台灣官方	中華民國政府	tune
+麗的電視台	亞洲電視	tune
+2020年的人口普查	2020年美國人口普查	tune
+中華民國代總統	中華民國總統	tune
+抗战勝利	日本投降	tune
+珍愛	珍愛 (珍娜·傑克森專輯)	tune
+云南全省	云南省	holdout
+中國人民解放軍開國少將	中国人民解放军少将	holdout
+伊斯坦布尔市	伊斯坦堡	holdout
+华盛顿邮报杂志	华盛顿邮报	tune
+開國少將	中国人民解放军少将	holdout
+印度尼西亚雅加达	雅加达	holdout
+國家主席	中华人民共和国主席	tune
+GPL第三版	GNU通用公共许可证	holdout
+276A線	九龍巴士276A線	holdout
+新浪播客	新浪	holdout
+鐵道省	鐵道省 (日本)	holdout
+俄罗斯聯邦	俄罗斯	tune
+ATV	亞洲電視	tune
+國立政治大學邊政研究所	國立政治大學	holdout
+1989年學潮	六四事件	holdout
+光绪年间	光绪	tune
+BBC Radio 5直播	英国广播公司	tune
+Android 4.4.4−Android 6.0.1	Android	tune
+共和黨員	共和黨 (美國)	holdout
+关东地区	關東地方	holdout
+朝鲜作战	朝鲜战争	holdout
+湯瑪斯·麥尼爾	托马·默尼耶	holdout
+高架	高架車站	holdout
+NSwitch	任天堂Switch	tune
+線上串流	流媒体	holdout
+第84屆美國職棒大聯盟全明星賽	2013年美國職棒大聯盟全明星賽	holdout
+中央軍官學校	陸軍軍官學校	tune
+兩漢時期	汉朝	holdout
+国际标准书号(ISBN)	国际标准书号	tune
+现代鸟类	鸟	holdout
+告示牌200	告示牌 (雜誌)	tune
+自號	号	tune
+中文大学	香港中文大學	holdout
+主带	主小行星帶	holdout
+賽普勒斯共和國	塞浦路斯	holdout
+熱星等	絕對星等	holdout
+德克萨斯州休斯顿	休斯敦	tune
+耶布斯	耶路撒冷	tune

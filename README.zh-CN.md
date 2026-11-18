@@ -11,12 +11,12 @@
 | 入口 | 行为 |
 |---|---|
 | 所有皮肤的搜索框建议，以及 VisualEditor 和 WikiEditor 的链接对话框 | 输入时匹配标题、重定向或显示标题中的任意一个词，容错拼写。命中重定向时，建议项就是这个重定向，皮肤会显示"重定向自"。语言变体（例如繁体和简体中文）在一次请求里都能匹配，中文 wiki 还支持拼音和拼音首字母 |
-| 在搜索框按回车 | 忽略大小写、全半角、空格、标点和字形变体之后，如果文字恰好对应一个页面，直接打开该页面。否则，如果文字是某个页面唯一的章节标题，或者是章节标题开头的编号（标题"7-4 夜渡"的 `7-4`），打开该章节。否则显示搜索结果 |
-| Special:Search | 一个统一排序的结果列表。每条结果说明命中的原因："（重定向自 X）"，或者带章节链接的"（章节 Y）"，摘要取自命中的章节。可以按最后编辑时间或创建时间排序。没有结果时，根据页面名称给出"您是不是要找" |
-| 搜索语法 | `"精确短语"`、`-排除`、`intitle:`、`incategory:`（可重复）、`prefix:`、`Help:` 这样的名字空间前缀，以及 `all:` |
+| 在搜索框按回车 | 忽略大小写、全半角、空格、标点、字形变体和拉丁字母的变音符号（`miguel bose` 能找到 "Miguel Bosé"）之后，如果文字恰好对应一个页面，直接打开该页面。否则，如果文字是某个页面唯一的章节标题，或者是章节标题开头的编号（标题"7-4 夜渡"的 `7-4`），打开该章节。否则显示搜索结果 |
+| Special:Search | 一个统一排序的结果列表。每条结果说明命中的原因："（重定向自 X）"，或者带章节链接的"（章节 Y）"，摘要取自命中的章节。可以按最后编辑时间或创建时间排序。结果只靠容错拼写命中时，"您是不是要找"给出纠正了拼写错误的查询；没有结果时，根据页面名称给出"您是不是要找" |
+| 搜索语法 | `"精确短语"`、`-排除`、`intitle:`、`prefix:`、`Help:` 这样的名字空间前缀、`all:`，以及筛选关键字 `incategory:`、`hastemplate:`、`linksto:`、`subpageof:`、`inlanguage:` 和 `contentmodel:`。筛选关键字可以组合使用，除 `subpageof:` 外都可以加 `-` 取反 |
 | API | `list=search`（支持除 `title` 以外的所有 `srwhat` 值）、`opensearch`、`list=prefixsearch`，以及 REST 接口 `search/title` 和 `search/page` |
 
-排序时，名称命中排在最前，然后依次是章节标题、首段、分类、正文，以及表格和图片说明这类辅助文字。命中程度相同时，属于排名更高分类的页面靠前（`$wgMeiliSearchCategoryRanks`），用 [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator) 的 `__DISAMBIG__` 标记的消歧义页排在最后。
+排序时，标题或重定向与查询完全相同（不计大小写、全半角、空格和标点）的页面排在最前，然后是其他名称命中，然后依次是章节标题、首段、分类、正文，以及表格和图片说明这类辅助文字。命中程度相同时，属于排名更高分类的页面靠前（`$wgMeiliSearchCategoryRanks`），用 [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator) 的 `__DISAMBIG__` 标记的消歧义页排在最后。仍然相同时，被更多页面链接的页面靠前，所以在以读者所输入文字开头的标题中，链接最多的那个最先被推荐。
 
 ## 编辑者得到什么
 
@@ -26,9 +26,9 @@
 
 ## 运维得到什么
 
-- 不需要手动管理索引。用 cron 每隔几分钟运行一次 `maintenance/run.php MeiliSearch:Sync`，它会创建并构建索引，在设置或扩展变化时于后台重建，不中断搜索地换上新索引，并修复偏差。每次运行最多 4 分钟，主机内存不足时提前停止，下一次运行接着做。
+- 不需要手动管理索引，也不需要 cron 条目。Sync 会创建并构建索引，在设置或扩展变化时于后台重建，不中断搜索地换上新索引，并修复偏差。搜索或编辑发现它有工作时，它在 MediaWiki 的任务队列中以每次 20 秒的任务运行。大型 wiki 可以用 cron 运行 `maintenance/run.php MeiliSearch:Sync`，做同样的工作，每次最多 4 分钟。每次运行在主机内存不足时都会提前停止，下一次运行接着做。
 - `Special:SearchStatus` 和 `api.php?action=query&meta=meilisearchstatus` 显示搜索是否正常以及原因：服务器版本和延迟、构建进度、文档数与页面数的对比、最近一次同步和最近一次错误。
-- Meilisearch 宕机或变慢时，搜索由没有本扩展时 MediaWiki 会用的数据库搜索来回答。失败一次后，断路器在 30 秒内不再尝试，所以出故障的服务器不会拖慢每一次搜索。由任一后端回答的搜索响应都带有响应头 `X-Search-Backend: meilisearch` 或 `X-Search-Backend: database`，每次回退都记录到 `MeiliSearch` 日志频道。
+- Meilisearch 宕机或变慢时，搜索由没有本扩展时 MediaWiki 会用的数据库搜索来回答。服务器无法连接或出错时，或者 30 秒内有 3 个请求超时时，断路器在 30 秒内不再尝试，所以出故障的服务器不会拖慢每一次搜索，而繁忙的服务器偶尔一次回答迟了也不会让搜索全部切走。由任一后端回答的搜索响应都带有响应头 `X-Search-Backend: meilisearch` 或 `X-Search-Backend: database`，每次回退都记录到 `MeiliSearch` 日志频道。
 - `maintenance/run.php MeiliSearch:EvaluateSearch --file=queries.tsv` 按一份查询及其应找到的页面的清单，为搜索建议、全文搜索和回车打分，用来衡量设置改动的效果。
 
 [docs/operations.md](docs/operations.md) 讲生产环境的运行，[docs/how-it-works.md](docs/how-it-works.md) 讲索引、排序和扩展点（英文）。
@@ -40,9 +40,10 @@
 | MediaWiki | 1.43（LTS）、1.45 和 1.46，每个版本都在 CI 中测试 |
 | PHP | 所用 MediaWiki 版本要求的版本（1.43 要求 8.1 或更高） |
 | Meilisearch | 1.56 或更高。CI 测试 1.56 和最新版本 |
-| Composer | 用来安装唯一的依赖 [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) |
+| Composer | 用来安装依赖 [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) 和 [`wamania/php-stemmer`](https://packagist.org/packages/wamania/php-stemmer) |
 | APCu | PHP 扩展，强烈建议安装。断路器和缓存的索引状态都存在里面。没有它时，服务器卡住期间每次搜索都要等请求超时，每个请求最多 2 秒 |
-| 定时任务 | cron、systemd timer 或类似工具，每隔几分钟运行一次 Sync 脚本 |
+| 任务队列 | MediaWiki 的任务队列运行 Sync。它默认在每次页面访问后运行一个任务，所以不需要额外设置 |
+| 定时任务，可选 | cron、systemd timer 或类似工具，每隔几分钟运行一次 Sync 脚本。页面超过 10,000 个的 wiki 建议使用 |
 
 wiki 的 Web 服务器和运行维护脚本的主机要能通过 HTTP 访问 Meilisearch。浏览器从不直接访问 Meilisearch。
 
@@ -95,19 +96,21 @@ wiki 的 Web 服务器和运行维护脚本的主机要能通过 HTTP 访问 Mei
    $wgMeiliSearchApiKey = '第 2 步得到的密钥';
    ```
 
-   像对待 `$wgSecretKey` 一样，不要让这个密钥出现在任何公开的地方。如果改为从环境变量读取，要确保 Web 服务器（PHP-FPM 默认清空环境变量）和运行 Sync 脚本的 cron 都设置了这个变量。
+   像对待 `$wgSecretKey` 一样，不要让这个密钥出现在任何公开的地方。如果改为从环境变量读取，要确保 Web 服务器（PHP-FPM 默认清空环境变量）和维护脚本（包括 cron 运行的维护脚本）都设置了这个变量。
 
-5. 先手动运行一次 Sync 脚本看看效果，再把它加入运行维护脚本的用户的 crontab：
+5. 构建索引。第一次搜索或编辑会加入一个 Sync 任务，之后任务队列会把索引建好。想看看效果或立即构建时，手动运行 Sync 脚本：
 
    ```sh
    php maintenance/run.php MeiliSearch:Sync
    ```
 
+6. 可选：用 cron 运行 Sync 脚本。页面超过 10,000 个的 wiki，以及任务队列本来就只由 cron 运行（`$wgJobRunRate = 0`）的 wiki 建议这样做。把它加入运行维护脚本的用户的 crontab：
+
    ```
    */5 * * * * php /path/to/mediawiki/maintenance/run.php MeiliSearch:Sync
    ```
 
-第一次构建完成之前，搜索使用数据库搜索，`Special:SearchStatus` 显示进度。大型 wiki 的第一次构建需要运行好几次。
+第一次构建完成之前，搜索使用数据库搜索，`Special:SearchStatus` 显示进度。大型 wiki 的第一次构建需要运行好几次。[docs/operations.md](docs/operations.md#sync) 说明任务和 cron 如何分担工作（英文）。
 
 ## 设置
 
@@ -120,10 +123,12 @@ wiki 的 Web 服务器和运行维护脚本的主机要能通过 HTTP 访问 Mei
 | `$wgMeiliSearchCategoryRanks` | `[]` | 分类名（不带名字空间）到排名的映射，取值 0 到 9。页面取其分类中的最高排名，没有匹配的分类时为 1，消歧义页（Disambiguator 的 `__DISAMBIG__`）为 0 |
 | `$wgMeiliSearchDescriptionProperty` | `null` | 没有其他扩展提供描述时，在搜索建议和 REST 结果中作为页面描述显示的页面属性，例如 `description` |
 | `$wgMeiliSearchSettings` | `[]` | 页面索引的 Meilisearch 设置，例如 `synonyms` 或 `stopWords`。每个顶层键整体替换计算所得的同名值。提供摘要的章节索引保持计算所得的设置 |
+| `$wgMeiliSearchStemming` | `true` | 也找出名称中含查询词其他词形的页面，例如 `overdosing` 找到 "Overdose"。适用于加泰罗尼亚语、丹麦语、荷兰语、英语、芬兰语、法语、德语、意大利语、挪威语、葡萄牙语、罗马尼亚语、俄语、西班牙语和瑞典语。通过其他词形的命中，按原样词语同等命中的 70% 计 |
 | `$wgMeiliSearchFallback` | `true` | 保持数据库搜索索引为最新，并在 Meilisearch 不可用时使用它 |
 | `$wgMeiliSearchRecordMisses` | `true` | 记录无结果的搜索，供 `Special:SearchMisses` 使用 |
+| `$wgMeiliSearchSyncJobs` | `true` | Sync 有工作时从任务队列运行它，这样 wiki 不需要 cron 条目。搜索、编辑和状态页在每台 Web 服务器上最多每 10 秒检查一次是否有工作。设为 `false` 则只由 cron 运行 Sync |
 
-修改影响索引的设置（`ExcludeSelectors`、`CategoryRanks`、`Settings` 或内容语言）后，下一次 Sync 会在后台构建新索引，完成后换上。在此之前搜索继续使用旧索引。
+修改影响索引的设置（`ExcludeSelectors`、`CategoryRanks`、`Settings`、`Stemming` 或内容语言）后，下一次 Sync 会在后台构建新索引，完成后换上。在此之前搜索继续使用旧索引。
 
 一个有导航框、分类排名和同义词的 wiki 的示例：
 
@@ -135,21 +140,22 @@ $wgMeiliSearchSettings = [ 'synonyms' => [ '单车' => [ '自行车' ], '自行�
 
 ## 语言
 
-内容语言决定 Meilisearch 的 locale，所以中文、日文、韩文和泰文能正确分词，短字符串也不会被误判成别的语言。名称以语言族的所有变体建立索引（例如所有中文字形变体，`zh-cn` wiki 也一样），含汉字、假名或谚文的名称还会逐字索引，所以名称的任何一部分都能找到页面。中文 wiki 的每个名称都有拼音和拼音首字母。其他扩展可以通过 `MeiliSearchNameVariants` 钩子添加名称的其他形式，例如罗马字（见 [docs/how-it-works.md](docs/how-it-works.md)）。
+内容语言决定 Meilisearch 的 locale，所以中文、日文、韩文和泰文能正确分词，短字符串也不会被误判成别的语言。名称以语言族的所有变体建立索引（例如所有中文字形变体，`zh-cn` wiki 也一样），含汉字、假名或谚文的名称还会逐字索引，所以名称的任何一部分都能找到页面。中文 wiki 的每个名称都有拼音和拼音首字母。其他扩展可以通过 `MeiliSearchNameVariants` 钩子添加名称的其他形式，例如罗马字（见 [docs/how-it-works.md](docs/how-it-works.md)）。`wamania/php-stemmer` 支持的 14 种语言的 wiki 还能按词语的其他词形找到名称（`$wgMeiliSearchStemming`）。
 
 界面消息有英文和简体中文。
 
 ## 限制
 
-- 搜索语法一节列出的关键字以外的关键字，例如 `insource:`、`hastemplate:` 或 `morelike:`，按普通词语搜索。不支持正则表达式搜索。
+- 搜索语法一节列出的关键字以外的关键字，例如 `insource:`、`morelike:` 或 `deepcat:`，按普通词语搜索。不支持正则表达式搜索。
+- 每个关键字只取一个值。用 `|` 分隔的多个值，例如 CirrusSearch 的 `incategory:A|B`，不会匹配任何页面。
 - Special:Search 每个查询最多翻到 1,000 条结果。
 - 每个 wiki 只搜索自己的页面，不支持跨 wiki 搜索。
 
 ## 更新
 
-拉取最新的 `main`，在扩展目录（使用合并插件时在 MediaWiki 目录）运行 `composer update --no-dev`，然后让 cron 运行 Sync。更新改变了索引内容时，Sync 会在后台重建索引并换上，不需要其他操作。没有版本号和发布：wiki 运行最新的 `main`，那里的每个提交都通过了 CI。
+拉取最新的 `main`，在扩展目录（使用合并插件时在 MediaWiki 目录）运行 `composer update --no-dev`，Sync 照常从任务队列或 cron 运行。更新改变了索引内容时，Sync 会在后台重建索引并换上，不需要其他操作。没有版本号和发布：wiki 运行最新的 `main`，那里的每个提交都通过了 CI。
 
-卸载时，删除 `wfLoadExtension` 和 `$wgSearchType` 两行以及 cron 条目，再从 Meilisearch 删除本 wiki 的索引：`<前缀>_pages`、`<前缀>_sections`、`<前缀>_meta` 和 `<前缀>_misses`，以及存在时的 `<前缀>_pages_next` 和 `<前缀>_sections_next`。同一台服务器上其他 wiki 的前缀可能以相同的字符开头，所以要按这些名字精确删除。如果 `$wgMeiliSearchFallback` 是关闭的，之后运行 `php maintenance/run.php rebuildtextindex`，因为数据库搜索索引没有保持更新。
+卸载时，删除 `wfLoadExtension` 和 `$wgSearchType` 两行以及添加过的 cron 条目，再从 Meilisearch 删除本 wiki 的索引：`<前缀>_pages`、`<前缀>_sections`、`<前缀>_meta` 和 `<前缀>_misses`，以及存在时的 `<前缀>_pages_next` 和 `<前缀>_sections_next`。同一台服务器上其他 wiki 的前缀可能以相同的字符开头，所以要按这些名字精确删除。如果 `$wgMeiliSearchFallback` 是关闭的，之后运行 `php maintenance/run.php rebuildtextindex`，因为数据库搜索索引没有保持更新。
 
 ## 参与贡献
 

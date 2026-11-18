@@ -10,15 +10,16 @@ class ParsedQuery {
 	/**
 	 * @param string $text Query text for Meilisearch, with phrases and `-word` exclusions kept
 	 * @param bool $inTitle Whether `intitle:` restricts the search to page names
-	 * @param string[] $categories Category names from `incategory:`, as typed
+	 * @param array[] $filters Filter keywords in the order typed, each an array with `keyword`
+	 *  in lower case, such as `incategory`, `value` as typed without quotes, and `negated`
 	 * @param string|null $prefix Title prefix from a trailing `prefix:`, as typed
-	 * @param string[] $filterKeywords The `incategory:` and `prefix:` keywords as typed, prefix last
+	 * @param string[] $filterKeywords The filter keywords and `prefix:` as typed, prefix last
 	 * @param bool $hasSyntax Whether the query used keywords, phrases or exclusions
 	 */
 	public function __construct(
 		public readonly string $text,
 		public readonly bool $inTitle,
-		public readonly array $categories,
+		public readonly array $filters,
 		public readonly ?string $prefix,
 		public readonly array $filterKeywords,
 		public readonly bool $hasSyntax
