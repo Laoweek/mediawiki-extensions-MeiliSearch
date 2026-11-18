@@ -13,7 +13,7 @@
 | 所有皮肤的搜索框建议，以及 VisualEditor 和 WikiEditor 的链接对话框 | 输入时匹配标题、重定向或显示标题中的任意一个词，容错拼写。命中重定向时，建议项就是这个重定向，皮肤会显示"重定向自"。语言变体（例如繁体和简体中文）在一次请求里都能匹配，中文 wiki 还支持拼音和拼音首字母 |
 | 在搜索框按回车 | 忽略大小写、全半角、空格、标点、字形变体和拉丁字母的变音符号（`miguel bose` 能找到 "Miguel Bosé"）之后，如果文字恰好对应一个页面，直接打开该页面。否则，如果文字是某个页面唯一的章节标题，或者是章节标题开头的编号（标题"7-4 夜渡"的 `7-4`），打开该章节。否则显示搜索结果 |
 | Special:Search | 一个统一排序的结果列表。每条结果说明命中的原因："（重定向自 X）"，或者带章节链接的"（章节 Y）"，摘要取自命中的章节。可以按最后编辑时间或创建时间排序。结果只靠容错拼写命中时，"您是不是要找"给出纠正了拼写错误的查询；没有结果时，根据页面名称给出"您是不是要找" |
-| 搜索语法 | `"精确短语"`、`-排除`、`intitle:`、`incategory:`（可重复）、`prefix:`、`Help:` 这样的名字空间前缀，以及 `all:` |
+| 搜索语法 | `"精确短语"`、`-排除`、`intitle:`、`prefix:`、`Help:` 这样的名字空间前缀、`all:`，以及筛选关键字 `incategory:`、`hastemplate:`、`linksto:`、`subpageof:`、`inlanguage:` 和 `contentmodel:`。筛选关键字可以组合使用，除 `subpageof:` 外都可以加 `-` 取反 |
 | API | `list=search`（支持除 `title` 以外的所有 `srwhat` 值）、`opensearch`、`list=prefixsearch`，以及 REST 接口 `search/title` 和 `search/page` |
 
 排序时，标题或重定向与查询完全相同（不计大小写、全半角、空格和标点）的页面排在最前，然后是其他名称命中，然后依次是章节标题、首段、分类、正文，以及表格和图片说明这类辅助文字。命中程度相同时，属于排名更高分类的页面靠前（`$wgMeiliSearchCategoryRanks`），用 [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator) 的 `__DISAMBIG__` 标记的消歧义页排在最后。仍然相同时，被更多页面链接的页面靠前，所以在以读者所输入文字开头的标题中，链接最多的那个最先被推荐。
@@ -145,7 +145,8 @@ $wgMeiliSearchSettings = [ 'synonyms' => [ '单车' => [ '自行车' ], '自行�
 
 ## 限制
 
-- 搜索语法一节列出的关键字以外的关键字，例如 `insource:`、`hastemplate:` 或 `morelike:`，按普通词语搜索。不支持正则表达式搜索。
+- 搜索语法一节列出的关键字以外的关键字，例如 `insource:`、`morelike:` 或 `deepcat:`，按普通词语搜索。不支持正则表达式搜索。
+- 每个关键字只取一个值。用 `|` 分隔的多个值，例如 CirrusSearch 的 `incategory:A|B`，不会匹配任何页面。
 - Special:Search 每个查询最多翻到 1,000 条结果。
 - 每个 wiki 只搜索自己的页面，不支持跨 wiki 搜索。
 

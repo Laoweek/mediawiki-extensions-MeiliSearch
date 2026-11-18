@@ -276,8 +276,18 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			[ $parsed->prefix, $this->prefix ],
 			static fn ( ?string $prefix ) => $prefix !== null && trim( $prefix ) !== ''
 		);
-		foreach ( $prefixes as $prefix ) {
-			[ $titleKey, $prefixNamespace ] = $this->titleKeyPrefix( $prefix );
+		$titleKeyPrefixes = array_map( fn ( string $prefix ) => $this->titleKeyPrefix( $prefix ), $prefixes );
+		foreach ( $parsed->filters as [ 'keyword' => $keyword, 'value' => $value, 'negated' => $negated ] ) {
+			if ( $keyword === 'subpageof' ) {
+				[ $titleKey, $namespace ] = $this->titleKeyPrefix( rtrim( $value, '/' ) );
+				$titleKeyPrefixes[] = [ $titleKey . '/', $namespace ];
+				continue;
+			}
+			$filter = $this->keywordFilter( $keyword, $value );
+			$filters[] = $negated ? 'NOT ' . $filter : $filter;
+		}
+
+		foreach ( $titleKeyPrefixes as [ $titleKey, $prefixNamespace ] ) {
 			$filters[] = Filter::startsWith( 'title_key', $titleKey );
 			if ( $prefixNamespace !== null ) {
 				$namespaces = [ $prefixNamespace ];
@@ -288,12 +298,28 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		if ( $namespaceFilter !== null ) {
 			$filters[] = $namespaceFilter;
 		}
-
-		foreach ( $parsed->categories as $category ) {
-			$categoryTitle = Title::makeTitleSafe( NS_CATEGORY, $category );
-			$filters[] = Filter::equals( 'category', $categoryTitle ? $categoryTitle->getText() : $category );
-		}
 		return $filters;
+	}
+
+	private function keywordFilter( string $keyword, string $value ): string {
+		return match ( $keyword ) {
+			'incategory' => Filter::equals(
+				'category',
+				Title::makeTitleSafe( NS_CATEGORY, $value )?->getText() ?? $value
+			),
+			'hastemplate' => Filter::equals( 'templates', self::prefixedTitle( $value, NS_TEMPLATE ) ),
+			'linksto' => Filter::equals( 'outgoing_links', self::prefixedTitle( $value, NS_MAIN ) ),
+			'inlanguage' => Filter::equals( 'language', $value ),
+			'contentmodel' => Filter::equals( 'content_model', $value ),
+		};
+	}
+
+	/**
+	 * @return string The title as DocumentBuilder stores it in `templates` and `outgoing_links`,
+	 *  or the value itself when it is not a valid title
+	 */
+	private static function prefixedTitle( string $value, int $defaultNamespace ): string {
+		return Title::newFromText( $value, $defaultNamespace )?->getPrefixedText() ?? $value;
 	}
 
 	/**

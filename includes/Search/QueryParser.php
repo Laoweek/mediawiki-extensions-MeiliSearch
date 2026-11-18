@@ -3,13 +3,17 @@
 namespace MediaWiki\Extension\MeiliSearch\Search;
 
 /**
- * Parses the search keywords this extension supports: `intitle:x`, `incategory:x`
- * (repeatable) and a trailing `prefix:x`, in the CirrusSearch syntax. Values may be quoted.
- * Phrases in quotes and `-word` exclusions are Meilisearch syntax and stay in the text.
+ * Parses the search keywords this extension supports, in the CirrusSearch syntax: `intitle:x`,
+ * the repeatable filters `incategory:x`, `hastemplate:x`, `linksto:x`, `subpageof:x`,
+ * `inlanguage:x` and `contentmodel:x`, and a trailing `prefix:x`. Values may be quoted, and a
+ * `-` negates the filters other than `subpageof:`. Phrases in quotes and other `-word`
+ * exclusions are Meilisearch syntax and stay in the text.
  */
 class QueryParser {
 	private const PREFIX = '/(?<!\S)prefix:(.*)$/isu';
-	private const KEYWORD = '/(?<!\S)(intitle|incategory):("[^"]*"|\S+)/iu';
+	private const KEYWORD =
+		'/(?<!\S)(-?)(intitle|incategory|hastemplate|linksto|subpageof|inlanguage|contentmodel):("[^"]*"|\S+)/iu';
+	private const NEGATABLE = [ 'incategory', 'hastemplate', 'linksto', 'inlanguage', 'contentmodel' ];
 	public const PHRASE_OR_EXCLUSION = '/"|(?<!\S)-\S/u';
 
 	public function parse( string $query ): ParsedQuery {
@@ -25,19 +29,25 @@ class QueryParser {
 		}
 
 		$inTitle = false;
-		$categories = [];
-		$categoryKeywords = [];
+		$filters = [];
+		$filterKeywords = [];
 		$text = preg_replace_callback(
 			self::KEYWORD,
-			static function ( array $match ) use ( &$inTitle, &$categories, &$categoryKeywords ): string {
-				if ( strtolower( $match[1] ) === 'intitle' ) {
-					$inTitle = true;
-					return $match[2];
+			static function ( array $match ) use ( &$inTitle, &$filters, &$filterKeywords ): string {
+				[ $typed, $minus, $keyword, $value ] = $match;
+				$keyword = strtolower( $keyword );
+				$negated = $minus === '-';
+				if ( $negated && !in_array( $keyword, self::NEGATABLE, true ) ) {
+					return $typed;
 				}
-				$category = trim( $match[2], '"' );
-				if ( $category !== '' ) {
-					$categories[] = $category;
-					$categoryKeywords[] = $match[0];
+				if ( $keyword === 'intitle' ) {
+					$inTitle = true;
+					return $value;
+				}
+				$value = trim( $value, '"' );
+				if ( $value !== '' ) {
+					$filters[] = [ 'keyword' => $keyword, 'value' => $value, 'negated' => $negated ];
+					$filterKeywords[] = $typed;
 				}
 				return '';
 			},
@@ -45,15 +55,15 @@ class QueryParser {
 		);
 		$text = trim( preg_replace( '/\s+/u', ' ', $text ) );
 
-		$hasSyntax = $prefix !== null || $inTitle || $categories
+		$hasSyntax = $prefix !== null || $inTitle || $filters
 			|| preg_match( self::PHRASE_OR_EXCLUSION, $text ) === 1;
 
 		return new ParsedQuery(
 			$text,
 			$inTitle,
-			$categories,
+			$filters,
 			$prefix,
-			array_merge( $categoryKeywords, $prefixKeyword ),
+			array_merge( $filterKeywords, $prefixKeyword ),
 			$hasSyntax
 		);
 	}

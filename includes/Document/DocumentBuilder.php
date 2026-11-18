@@ -8,6 +8,7 @@ use MediaWiki\Content\WikiTextStructure;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserOutput;
+use MediaWiki\Parser\ParserOutputLinkTypes;
 use MediaWiki\Parser\Sanitizer;
 use MediaWiki\Title\Title;
 use Psr\Log\LoggerInterface;
@@ -24,7 +25,7 @@ use Wikimedia\Timestamp\ConvertibleTimestamp;
  */
 class DocumentBuilder {
 	/** Raise when documents change shape or content, so Sync rebuilds the indexes. */
-	public const VERSION = 4;
+	public const VERSION = 5;
 
 	/** Meilisearch indexes at most 65,535 words of a field, and long file text slows every build. */
 	private const FILE_TEXT_LIMIT = 50000;
@@ -153,6 +154,8 @@ class DocumentBuilder {
 			'text' => $extracted->text,
 			'auxiliary_text' => $extracted->auxiliaryText,
 			'category' => $categories,
+			'templates' => $this->linkedTitles( $output, ParserOutputLinkTypes::TEMPLATE ),
+			'outgoing_links' => $this->linkedTitles( $output, ParserOutputLinkTypes::LOCAL ),
 			'rank' => $this->rank( $categories, $output ),
 			'links' => $links,
 			'popularity' => IncomingLinks::popularity( $links ),
@@ -161,6 +164,7 @@ class DocumentBuilder {
 			'bytes' => (int)$row->page_len,
 			'words' => $this->languageProfile->wordCount( $extracted->text ),
 			'language' => $title->getPageLanguage()->getCode(),
+			'content_model' => $page->getContentModel(),
 		];
 		if ( $displayTitle !== null ) {
 			$document['display_title'] = $displayTitle;
@@ -258,6 +262,19 @@ class DocumentBuilder {
 			$text = trim( substr( $text, strlen( $namespacePrefix ) ) );
 		}
 		return $text === '' || $text === $title->getText() ? null : $text;
+	}
+
+	/**
+	 * @param ParserOutput $output
+	 * @param string|ParserOutputLinkTypes $linkType A string constant in MediaWiki 1.43, an enum case later
+	 * @return string[] Titles with namespace, the form the hastemplate: and linksto: filters use
+	 */
+	private function linkedTitles( ParserOutput $output, $linkType ): array {
+		$titles = [];
+		foreach ( $output->getLinkList( $linkType ) as $link ) {
+			$titles[] = Title::newFromLinkTarget( $link['link'] )->getPrefixedText();
+		}
+		return $titles;
 	}
 
 	/**

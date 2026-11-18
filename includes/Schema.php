@@ -65,7 +65,10 @@ class Schema {
 			'typoTolerance' => self::TYPO_TOLERANCE + [ 'disableOnAttributes' => [ 'name_initials' ] ],
 			'filterableAttributes' => [ [
 				// title_key also serves STARTS WITH, which needs only equality.
-				'attributePatterns' => [ 'id', 'namespace', 'category', 'name_keys', 'name_loose_keys', 'title_key' ],
+				'attributePatterns' => [
+					'id', 'namespace', 'category', 'templates', 'outgoing_links', 'language', 'content_model',
+					'name_keys', 'name_loose_keys', 'title_key',
+				],
 				'features' => self::EQUALITY_FILTER,
 			] ],
 			'sortableAttributes' => [ 'touched', 'created' ],

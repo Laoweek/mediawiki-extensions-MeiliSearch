@@ -301,6 +301,33 @@
     </revision>
   </page>
   <page>
+    <title>Help:搜索技巧/关键字</title>
+    <ns>12</ns>
+    <revision>
+      <timestamp>2026-01-21T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>wikitext</model>
+      <format>text/x-wiki</format>
+      <text xml:space="preserve">冒号前面的关键字可以缩小搜索范围，例如只搜索一个分类里的页面。</text>
+    </revision>
+  </page>
+  <page>
+    <title>灯塔日志</title>
+    <ns>0</ns>
+    <revision>
+      <timestamp>2026-01-22T08:00:00Z</timestamp>
+      <contributor>
+        <username>Fixture</username>
+      </contributor>
+      <model>text</model>
+      <format>text/plain</format>
+      <text xml:space="preserve">灯塔日志，由值班的看守人记录。
+黄昏点灯。西风，小雨。</text>
+    </revision>
+  </page>
+  <page>
     <title>Template:明湾导航</title>
     <ns>10</ns>
     <revision>

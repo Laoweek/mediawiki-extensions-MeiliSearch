@@ -43,11 +43,13 @@ For wikitext pages, `includes/Document/TextExtractor.php` reads the HTML the par
 | `name_initials` | Chinese wikis: the pinyin initials of the same characters | Searched |
 | `name_keys` | Folded keys of every name, its `name_variants`, and the `name_latin` of names with two or more Han characters | Filter for Enter, exact names and misses |
 | `name_loose_keys` | The same keys without the accents of Latin letters, see [Enter](#enter) | Filter for Enter, exact names and misses |
-| `title_key` | Title with namespace, in lower case | Filter for `prefix:` |
+| `title_key` | Title with namespace, in lower case | Filter for `prefix:` and `subpageof:` |
 | `defaultsort` | The `DEFAULTSORT` key, when set | Searched |
 | `heading` | Section headings, without those listed in `MediaWiki:Search-ignored-headings` | Searched |
 | `opening_text` | Text before the first heading, at most 5,000 characters. Empty when the page has no headings | Searched |
 | `category` | The page's categories, with spaces instead of underscores | Searched, filter for `incategory:`, returned |
+| `templates` | Titles with namespace of the pages the page transcludes, such as `Template:Infobox` | Filter for `hastemplate:` |
+| `outgoing_links` | Titles with namespace of the pages the page links to, including links its templates add | Filter for `linksto:` |
 | `text` | Body text without removed and auxiliary elements | Searched |
 | `auxiliary_text` | Text of each auxiliary element, as a list | Searched |
 | `file_text` | File pages only: the text the media handler extracts from the file, at most 50,000 characters | Searched |
@@ -58,7 +60,8 @@ For wikitext pages, `includes/Document/TextExtractor.php` reads the HTML the par
 | `created` | Unix time of the first revision | Sort, returned |
 | `bytes` | `page_len` | Returned |
 | `words` | Number of words in `text`, by ICU word boundaries | Returned |
-| `language` | Page language code | Stored only |
+| `language` | Page language code | Filter for `inlanguage:` |
+| `content_model` | The page's content model, such as `wikitext` or `css` | Filter for `contentmodel:` |
 
 ### Sections index
 
@@ -176,10 +179,18 @@ Lookups use the 0.5-second timeout and are skipped while the circuit breaker is 
 | `"exact phrase"` | Kept in the query text, Meilisearch matches the phrase |
 | `-word` | Kept in the query text, Meilisearch excludes pages with the word |
 | `intitle:word` or `intitle:"two words"` | The keyword is removed and its value kept, and the whole query then searches only the name attributes |
-| `incategory:Name` or `incategory:"Two words"` | Removed from the text. The page must be in that category, and several of them must all match |
+| `incategory:Name` or `incategory:"Two words"` | The page must be in that category |
+| `hastemplate:Name` | The page must transclude that page. A name without namespace is in the Template namespace, and `hastemplate::Name` names a page in the main namespace |
+| `linksto:Title` | The page must link to that page, directly or through a template |
+| `subpageof:Help:Title` | The page must be a subpage of that page: its `title_key` starts with the title in lower case and a slash. A namespace in the title limits the search to that namespace |
+| `inlanguage:en` | The page language must have that code |
+| `contentmodel:wikitext` | The page must have that content model, such as `css`, `json` or `text` |
+| `-incategory:`, `-hastemplate:`, `-linksto:`, `-inlanguage:`, `-contentmodel:` | The page must not match the keyword |
 | `prefix:Help:Sea` | Must come last. Everything after `prefix:` is a title prefix, matched in lower case against `title_key`, and a namespace in it limits the search to that namespace |
 
-Keywords the parser does not handle, such as `insource:`, `hastemplate:` or `morelike:`, stay in the query text and are searched as plain words. "Did you mean" keeps the namespace prefix and the `incategory:` and `prefix:` keywords of the original query.
+The keywords from `incategory:` to `-contentmodel:` in this table are removed from the text and become filters, and when a query has several of them, all must match. Values that name pages are read as MediaWiki reads titles, so localized namespace names, aliases and underscores work, and Meilisearch compares the values without regard to letter case. Each keyword takes one value: CirrusSearch's alternatives such as `incategory:A|B` match nothing.
+
+Keywords the parser does not handle, such as `insource:`, `morelike:` or `deepcat:`, stay in the query text and are searched as plain words. So do `-intitle:` and `-subpageof:`, which work like any `-word`. "Did you mean" keeps the namespace prefix, the filter keywords and `prefix:` of the original query as typed.
 
 ## How edits reach the index
 
@@ -240,4 +251,4 @@ $wgMeiliSearchSettings = [
 ];
 ```
 
-Keys the extension does not set for the pages index, such as `synonyms`, `stopWords` or `proximityPrecision`, do not conflict with it. A replacement for `searchableAttributes`, `displayedAttributes`, `filterableAttributes`, `sortableAttributes` or `pagination` must keep what the extension relies on: it searches the name attributes on their own, filters on `id`, `namespace`, `category`, `name_keys`, `name_loose_keys` and `title_key`, sorts on `touched` and `created`, reads the returned fields listed above, and assumes 1,000 hits for date sorts. A replacement for `rankingRules`, `typoTolerance` or `localizedAttributes` drops the extension's choices described under [Ranking](#ranking).
+Keys the extension does not set for the pages index, such as `synonyms`, `stopWords` or `proximityPrecision`, do not conflict with it. A replacement for `searchableAttributes`, `displayedAttributes`, `filterableAttributes`, `sortableAttributes` or `pagination` must keep what the extension relies on: it searches the name attributes on their own, filters on `id`, `namespace`, `category`, `templates`, `outgoing_links`, `language`, `content_model`, `name_keys`, `name_loose_keys` and `title_key`, sorts on `touched` and `created`, reads the returned fields listed above, and assumes 1,000 hits for date sorts. A replacement for `rankingRules`, `typoTolerance` or `localizedAttributes` drops the extension's choices described under [Ranking](#ranking).

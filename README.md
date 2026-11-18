@@ -13,7 +13,7 @@ The extension knows nothing about any particular wiki. Everything it indexes com
 | Search box suggestions in every skin, and link dialogs in VisualEditor and WikiEditor | Matches any word of a title, redirect or display title as you type, with typo tolerance. When a redirect matched, the suggestion is the redirect, so skins show "redirected from". Language variants (for example traditional and simplified Chinese) and, on Chinese wikis, pinyin and pinyin initials work in one request |
 | Enter in the search box | Goes straight to the page when the text names exactly one page after ignoring case, character width, spaces, punctuation, script variant and the accents of Latin letters (`miguel bose` finds "Miguel Bosé"). Otherwise goes to a section when the text is its heading, or the code its heading starts with (`7-4` for a heading "7-4 Night crossing"), on exactly one page. Otherwise shows results |
 | Special:Search | One ranked list. Each result says why it matched, "(redirect from X)" or "(section Y)" with a link to that section, and the snippet comes from the matching section. Sorting by last edit or creation date. "Did you mean" with the misspelled words corrected when results matched only through a typo, and from page names when nothing matched |
-| Search syntax | `"exact phrase"`, `-exclude`, `intitle:`, `incategory:` (repeatable), `prefix:`, namespace prefixes such as `Help:`, and `all:` |
+| Search syntax | `"exact phrase"`, `-exclude`, `intitle:`, `prefix:`, namespace prefixes such as `Help:`, `all:`, and the filters `incategory:`, `hastemplate:`, `linksto:`, `subpageof:`, `inlanguage:` and `contentmodel:`, which combine with each other and, except `subpageof:`, can be negated with `-` |
 | APIs | `list=search` (every `srwhat` value except `title`), `opensearch`, `list=prefixsearch`, and the REST endpoints `search/title` and `search/page` |
 
 Ranking puts a page whose title or redirect is exactly the query first, ignoring case, character width, spaces and punctuation, then other name matches, then headings, the opening paragraph, categories, body text and auxiliary text such as tables and captions. Among equally good matches, pages in categories you rank higher win (`$wgMeiliSearchCategoryRanks`), and disambiguation pages marked with [Disambiguator](https://www.mediawiki.org/wiki/Extension:Disambiguator)'s `__DISAMBIG__` come last. When that still leaves a tie, the page more pages link to comes first, so of the titles that start with what a reader typed, the most linked one is suggested first.
@@ -145,7 +145,8 @@ Interface messages are available in English and simplified Chinese.
 
 ## Limits
 
-- Keywords other than those listed under Search syntax, such as `insource:`, `hastemplate:` or `morelike:`, are searched as plain words. Regular expression search is not available.
+- Keywords other than those listed under Search syntax, such as `insource:`, `morelike:` or `deepcat:`, are searched as plain words. Regular expression search is not available.
+- Each keyword takes one value. Alternatives separated by `|`, such as CirrusSearch's `incategory:A|B`, match nothing.
 - Special:Search pages through at most 1,000 results per query.
 - Each wiki searches only its own pages. There is no search across wikis.
 
