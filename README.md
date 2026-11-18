@@ -164,4 +164,4 @@ Bug reports with the search text, what you expected and the output of `MeiliSear
 
 ## License
 
-MIT, see [LICENSE](LICENSE). This extension is not affiliated with Meilisearch or the Wikimedia Foundation.
+MIT, see [LICENSE](LICENSE), except the benchmark's query sets in `dev/bench/queries/` and `dev/corpus/simplewiki/include.txt`, which hold Wikipedia text under CC BY-SA 4.0 and DBpedia-Entity data under MIT, see [dev/bench/queries/LICENSE.md](dev/bench/queries/LICENSE.md). This extension is not affiliated with Meilisearch or the Wikimedia Foundation.

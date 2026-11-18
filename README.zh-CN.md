@@ -164,4 +164,4 @@ $wgMeiliSearchSettings = [ 'synonyms' => [ '单车' => [ '自行车' ], '自行�
 
 ## 许可证
 
-MIT，见 [LICENSE](LICENSE)。本扩展与 Meilisearch 和维基媒体基金会均无关联。
+MIT，见 [LICENSE](LICENSE)。例外是基准测试的查询集 `dev/bench/queries/` 和 `dev/corpus/simplewiki/include.txt`：其中的维基百科文字采用 CC BY-SA 4.0，DBpedia-Entity 数据采用 MIT，见 [dev/bench/queries/LICENSE.md](dev/bench/queries/LICENSE.md)。本扩展与 Meilisearch 和维基媒体基金会均无关联。
