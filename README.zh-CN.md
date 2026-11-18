@@ -40,7 +40,7 @@
 | MediaWiki | 1.43（LTS）、1.45 和 1.46，每个版本都在 CI 中测试 |
 | PHP | 所用 MediaWiki 版本要求的版本（1.43 要求 8.1 或更高） |
 | Meilisearch | 1.56 或更高。CI 测试 1.56 和最新版本 |
-| Composer | 用来安装唯一的依赖 [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) |
+| Composer | 用来安装依赖 [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) 和 [`wamania/php-stemmer`](https://packagist.org/packages/wamania/php-stemmer) |
 | APCu | PHP 扩展，强烈建议安装。断路器和缓存的索引状态都存在里面。没有它时，服务器卡住期间每次搜索都要等请求超时，每个请求最多 2 秒 |
 | 任务队列 | MediaWiki 的任务队列运行 Sync。它默认在每次页面访问后运行一个任务，所以不需要额外设置 |
 | 定时任务，可选 | cron、systemd timer 或类似工具，每隔几分钟运行一次 Sync 脚本。页面超过 10,000 个的 wiki 建议使用 |
@@ -140,7 +140,7 @@ $wgMeiliSearchSettings = [ 'synonyms' => [ '单车' => [ '自行车' ], '自行�
 
 ## 语言
 
-内容语言决定 Meilisearch 的 locale，所以中文、日文、韩文和泰文能正确分词，短字符串也不会被误判成别的语言。名称以语言族的所有变体建立索引（例如所有中文字形变体，`zh-cn` wiki 也一样），含汉字、假名或谚文的名称还会逐字索引，所以名称的任何一部分都能找到页面。中文 wiki 的每个名称都有拼音和拼音首字母。其他扩展可以通过 `MeiliSearchNameVariants` 钩子添加名称的其他形式，例如罗马字（见 [docs/how-it-works.md](docs/how-it-works.md)）。Snowball 词干提取器支持的 14 种语言的 wiki 还能按词语的其他词形找到名称（`$wgMeiliSearchStemming`）。
+内容语言决定 Meilisearch 的 locale，所以中文、日文、韩文和泰文能正确分词，短字符串也不会被误判成别的语言。名称以语言族的所有变体建立索引（例如所有中文字形变体，`zh-cn` wiki 也一样），含汉字、假名或谚文的名称还会逐字索引，所以名称的任何一部分都能找到页面。中文 wiki 的每个名称都有拼音和拼音首字母。其他扩展可以通过 `MeiliSearchNameVariants` 钩子添加名称的其他形式，例如罗马字（见 [docs/how-it-works.md](docs/how-it-works.md)）。`wamania/php-stemmer` 支持的 14 种语言的 wiki 还能按词语的其他词形找到名称（`$wgMeiliSearchStemming`）。
 
 界面消息有英文和简体中文。
 

@@ -40,7 +40,7 @@ Ranking puts a page whose title or redirect is exactly the query first, ignoring
 | MediaWiki | 1.43 (LTS), 1.45 and 1.46, each tested in CI |
 | PHP | What your MediaWiki version requires (8.1 or later for 1.43) |
 | Meilisearch | 1.56 or later. CI tests 1.56 and the newest release |
-| Composer | To install the one dependency, [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) |
+| Composer | To install the dependencies, [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) and [`wamania/php-stemmer`](https://packagist.org/packages/wamania/php-stemmer) |
 | APCu | The PHP extension, strongly recommended. The circuit breaker and the cached index state live in it. Without it, while the server hangs every search waits for request timeouts of up to 2 seconds each |
 | A job runner | MediaWiki's job queue runs Sync. By default it runs a job after each page view, so nothing needs to be set up |
 | A scheduler, optional | cron, a systemd timer or similar, to run the Sync script every few minutes. Recommended for wikis with more than 10,000 pages |
@@ -140,7 +140,7 @@ $wgMeiliSearchSettings = [ 'synonyms' => [ 'nyc' => [ 'new york' ] ] ];
 
 ## Languages
 
-The content language sets the Meilisearch locale, so Chinese, Japanese, Korean and Thai text is segmented correctly and short strings are never guessed as the wrong language. Names are indexed in every variant of the language family (for example all Chinese script variants, also on a `zh-cn` wiki), and names with Chinese characters, kana or Hangul are also indexed character by character, so any part of a name finds the page. Chinese wikis get pinyin and pinyin initials for every name. Other extensions can add name forms, such as romanizations, with the `MeiliSearchNameVariants` hook ([docs/how-it-works.md](docs/how-it-works.md)). Wikis in the 14 languages of the Snowball stemmers also find names by other forms of their words (`$wgMeiliSearchStemming`).
+The content language sets the Meilisearch locale, so Chinese, Japanese, Korean and Thai text is segmented correctly and short strings are never guessed as the wrong language. Names are indexed in every variant of the language family (for example all Chinese script variants, also on a `zh-cn` wiki), and names with Chinese characters, kana or Hangul are also indexed character by character, so any part of a name finds the page. Chinese wikis get pinyin and pinyin initials for every name. Other extensions can add name forms, such as romanizations, with the `MeiliSearchNameVariants` hook ([docs/how-it-works.md](docs/how-it-works.md)). Wikis in the 14 languages that `wamania/php-stemmer` covers also find names by other forms of their words (`$wgMeiliSearchStemming`).
 
 Interface messages are available in English and simplified Chinese.
 
