@@ -17,6 +17,7 @@ code changes, this page explains the layout and the checks.
 | `maintenance/EvaluateSearch.php` | scores search against a list of queries and expected pages |
 | `tests/e2e/` | the end-to-end test and its made-up English and Chinese wikis |
 | `scripts/lint.sh` | the static checks |
+| `dev/` | a local wiki with a real public corpus, a local CirrusSearch, and the benchmark that compares them, see `dev/README.md` |
 | `docs/` | operations and internals |
 
 ## Ground rules

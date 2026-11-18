@@ -1,0 +1,32 @@
+# A second wiki-en and wiki-zh that run another checkout of the extension on the same database, with its
+# own Meilisearch indexes, so two versions can be measured side by side. See README.md.
+services:
+  wiki-en-next:
+    image: meilisearch-dev/mediawiki:1.43
+    depends_on: [db, meilisearch]
+    environment:
+      MW_CONFIG_FILE: /var/www/data/LocalSettings.php
+    ports:
+      - 127.0.0.1:8093:80
+    volumes:
+      - ${MEILISEARCH_NEXT_EXT_DIR:?set MEILISEARCH_NEXT_EXT_DIR to the checkout to run}:/var/www/html/extensions/MeiliSearch:ro
+      - ./mediawiki:/srv/dev:ro
+      - wiki-en-next:/var/www/data
+    restart: unless-stopped
+
+  wiki-zh-next:
+    image: meilisearch-dev/mediawiki:1.43
+    depends_on: [db, meilisearch]
+    environment:
+      MW_CONFIG_FILE: /var/www/data/LocalSettings.php
+    ports:
+      - 127.0.0.1:8094:80
+    volumes:
+      - ${MEILISEARCH_NEXT_EXT_DIR:?set MEILISEARCH_NEXT_EXT_DIR to the checkout to run}:/var/www/html/extensions/MeiliSearch:ro
+      - ./mediawiki:/srv/dev:ro
+      - wiki-zh-next:/var/www/data
+    restart: unless-stopped
+
+volumes:
+  wiki-en-next:
+  wiki-zh-next:
