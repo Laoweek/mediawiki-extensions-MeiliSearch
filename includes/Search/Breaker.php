@@ -33,14 +33,6 @@ class Breaker {
 		return $this->cache->get( $this->key() ) !== false;
 	}
 
-	public function trip( string $reason ): void {
-		$this->cache->set( $this->key(), $reason, self::OPEN_SECONDS );
-	}
-
-	public function reset(): void {
-		$this->cache->delete( $this->key() );
-	}
-
 	/**
 	 * Trips the breaker when the failure means the backend is unusable: at once when it cannot
 	 * be reached or fails, after repeated timeouts when it is slow. Rejected requests
@@ -58,7 +50,7 @@ class Breaker {
 				return;
 			}
 		}
-		$this->trip( $e->getMessage() );
+		$this->cache->set( $this->key(), $e->getMessage(), self::OPEN_SECONDS );
 	}
 
 	private function key( string $what = 'open' ): string {

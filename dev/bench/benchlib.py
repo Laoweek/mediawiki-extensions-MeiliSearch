@@ -130,6 +130,26 @@ def write_queries(path: str, rows: list[dict], graded: bool = False) -> None:
             file.write(f"{row['query']}\t{format_targets(row['targets'], graded)}\t{row['split']}\n")
 
 
+def sample_queries(rows: list[dict], seed: str, name: str, size: int | None, weighted: bool = False) -> list[dict]:
+    """Up to size distinct queries in a fixed pseudo-random order. Weighted samples without
+    replacement by each row's weight (Efraimidis and Spirakis)."""
+    if weighted:
+        rows = sorted(rows, key=lambda row: math.log(stable_unit(seed, name, row["query"])) / row["weight"],
+                      reverse=True)
+    else:
+        rows = sorted(rows, key=lambda row: stable_unit(seed, name, row["query"]))
+    seen = set()
+    chosen = []
+    for row in rows:
+        if row["query"] in seen:
+            continue
+        seen.add(row["query"])
+        chosen.append({"query": row["query"], "targets": row["targets"], "split": split_of(row["query"])})
+        if size is not None and len(chosen) >= size:
+            break
+    return chosen
+
+
 def file_fingerprint(path: str) -> str:
     with open(path, "rb") as file:
         return hashlib.sha1(file.read()).hexdigest()[:12]

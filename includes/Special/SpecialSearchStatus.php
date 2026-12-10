@@ -217,10 +217,7 @@ class SpecialSearchStatus extends SpecialPage {
 	}
 
 	private function signedNumber( ?int $value ): string {
-		if ( $value === null ) {
-			return $this->unknown();
-		}
-		return ( $value > 0 ? '+' : '' ) . htmlspecialchars( $this->getLanguage()->formatNum( $value ) );
+		return ( $value > 0 ? '+' : '' ) . $this->number( $value );
 	}
 
 	private function text( ?string $value ): string {

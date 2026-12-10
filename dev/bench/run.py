@@ -638,8 +638,10 @@ def markdown(report: dict) -> str:
                 cells.append("–" if not value else f"{value['p50']} / {value['p95']} / {value['p99']}")
             if any(cell != "–" for cell in cells):
                 lines.append(f"| {surface} | " + " | ".join(cells) + " |")
-    if report["throughput"]:
-        lines += ["", "## Throughput (concurrency 8, 30 s)", "",
+    measured = [value for by_surface in report["throughput"].values() for value in by_surface.values()]
+    if measured:
+        first = measured[0]
+        lines += ["", f"## Throughput (concurrency {first['concurrency']}, {round(first['seconds'])} s)", "",
                   "| engine | surface | requests/s | p50 ms | p95 ms | errors | backends |", "|---|---|---|---|---|---|---|"]
         for engine, by_surface in report["throughput"].items():
             for surface, value in by_surface.items():

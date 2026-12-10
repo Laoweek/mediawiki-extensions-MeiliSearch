@@ -214,10 +214,6 @@ def read_streams(dump, spans):
             yield offset, decompressor.decompress(file.read(length)).decode("utf-8")
 
 
-def init_worker(siteinfo_path):
-    load_namespaces(siteinfo_path)
-
-
 def scan(dump, spans):
     """First pass over some streams: every page, links between articles, and the dependencies
     of pages in DEPENDENCY_NAMESPACES."""
@@ -315,7 +311,7 @@ def main():
     pages = {}  # title -> (namespace, redirect target, stream offset)
     links = Counter()
     deps = {}
-    with ProcessPoolExecutor(args.workers, initializer=init_worker, initargs=(siteinfo,)) as pool:
+    with ProcessPoolExecutor(args.workers, initializer=load_namespaces, initargs=(siteinfo,)) as pool:
         futures = [pool.submit(scan, dump, chunk) for chunk in chunks(spans, STREAMS_PER_TASK)]
         for future in futures:
             chunk_pages, chunk_links, chunk_deps = future.result()

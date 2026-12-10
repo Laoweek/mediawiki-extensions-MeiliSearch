@@ -135,7 +135,7 @@ class StatusReport {
 
 	private function readState(): ?array {
 		try {
-			return $this->indexState->get() + [ 'searchable' => $this->indexState->isReady() ];
+			return $this->indexState->get();
 		} catch ( MeiliSearchException ) {
 			return null;
 		}
@@ -182,7 +182,7 @@ class StatusReport {
 			];
 		}
 		return [
-			'ready' => $state['searchable'] ?? false,
+			'ready' => $state['ready'] ?? false,
 			'expectedschema' => $this->schema->hash(),
 			'activeschema' => $state['schema'] ?? null,
 			'build' => $build,

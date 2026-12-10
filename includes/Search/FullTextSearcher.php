@@ -37,13 +37,13 @@ class FullTextSearcher {
 	/**
 	 * @param Client $client
 	 * @param IndexNames $indexNames
-	 * @param string|null $locale
+	 * @param array{locales?: string[]} $locales LanguageProfile::localesParameter()
 	 * @param string[] $defaultSearchOn Schema::defaultSearchOn()
 	 */
-	public function __construct( Client $client, IndexNames $indexNames, ?string $locale, array $defaultSearchOn ) {
+	public function __construct( Client $client, IndexNames $indexNames, array $locales, array $defaultSearchOn ) {
 		$this->client = $client;
 		$this->indexNames = $indexNames;
-		$this->locales = $locale === null ? [] : [ 'locales' => [ $locale ] ];
+		$this->locales = $locales;
 		$this->defaultSearchOn = $defaultSearchOn;
 	}
 

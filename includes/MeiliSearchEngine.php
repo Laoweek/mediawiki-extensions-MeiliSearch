@@ -117,16 +117,6 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		return $this->databaseEngineForSearch()->searchText( $term );
 	}
 
-	/**
-	 * Full text results already rank title matches, so Special:Search shows one list.
-	 *
-	 * @param string $term
-	 * @return null
-	 */
-	protected function doSearchTitle( $term ) {
-		return null;
-	}
-
 	public function completionSearchWithVariants( $search ) {
 		if ( $this->unavailableReason() !== null ) {
 			return parent::completionSearchWithVariants( $search );
@@ -194,7 +184,7 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 
 		$parsed = ( new QueryParser() )->parse( $query );
 		$filters = $this->filters( $parsed, $namespaces );
-		$searcher = new FullTextSearcher( $this->client, $this->indexNames, $this->languageProfile->locale(),
+		$searcher = new FullTextSearcher( $this->client, $this->indexNames, $this->languageProfile->localesParameter(),
 			$this->schema->defaultSearchOn() );
 		$found = $this->find( $searcher, $parsed, $filters );
 
@@ -449,7 +439,7 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			'attributesToSearchOn' => Schema::NAME_ATTRIBUTES,
 			'attributesToRetrieve' => [ 'id', 'namespace', 'title' ],
 			'attributesToHighlight' => [ 'title', 'display_title', 'redirects' ],
-		] + Highlight::PARAMETERS + $this->localesParameter();
+		] + Highlight::PARAMETERS + $this->languageProfile->localesParameter();
 		$namespaceFilter = $this->namespaceFilter( $this->namespaces );
 		if ( $namespaceFilter !== null ) {
 			$query['filter'] = [ $namespaceFilter ];
@@ -550,11 +540,6 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 			'reason' => $reason,
 			'fallback' => $surface === 'completion' || $this->config->get( 'MeiliSearchFallback' ),
 		] );
-	}
-
-	private function localesParameter(): array {
-		$locale = $this->languageProfile->locale();
-		return $locale === null ? [] : [ 'locales' => [ $locale ] ];
 	}
 
 	/**

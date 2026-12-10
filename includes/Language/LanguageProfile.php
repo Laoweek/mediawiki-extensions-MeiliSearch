@@ -113,12 +113,16 @@ class LanguageProfile {
 	 * @return string|null Meilisearch locale of the content language, null when Meilisearch has none
 	 */
 	public function locale(): ?string {
-		return $this->localeFor( $this->contentLanguage->getCode() );
+		$base = strtolower( explode( '-', $this->contentLanguage->getCode() )[0] );
+		return self::LOCALES[$base] ?? null;
 	}
 
-	public function localeFor( string $languageCode ): ?string {
-		$base = strtolower( explode( '-', $languageCode )[0] );
-		return self::LOCALES[$base] ?? null;
+	/**
+	 * @return array{locales?: string[]} The search parameter for locale(), none when it is null
+	 */
+	public function localesParameter(): array {
+		$locale = $this->locale();
+		return $locale === null ? [] : [ 'locales' => [ $locale ] ];
 	}
 
 	/**

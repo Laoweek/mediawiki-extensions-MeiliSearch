@@ -211,8 +211,9 @@ report_gaps() {
 }
 
 index_ready() {
-  maintenance MeiliSearch:Sync --status | grep -q '^Build: none' &&
-    maintenance MeiliSearch:Sync --status | grep -q '^Ready: yes'
+  local status
+  status=$(maintenance MeiliSearch:Sync --status) &&
+    grep -q '^Build: none' <<<"$status" && grep -q '^Ready: yes' <<<"$status"
 }
 
 # sync <label> [--rebuild]: runs Sync until the index is ready. Only the first run gets --rebuild,

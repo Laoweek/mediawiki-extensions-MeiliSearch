@@ -28,11 +28,10 @@ from benchlib import (  # noqa: E402
     DATA_DIR,
     REPO_DIR,
     Pages,
-    format_targets,
     read_corpus,
-    parse_targets,
-    split_of,
+    sample_queries,
     stable_unit,
+    write_queries,
 )
 from wikitext import REMOVED, STOPWORDS, WORD, loose_key, strip_diacritics  # noqa: E402
 
@@ -402,28 +401,10 @@ def select(corpus: set[str] | None, classes: list[str]) -> None:
                 continue
             kept.append({**row, "targets": targets})
 
-        size = SIZES[name]
-        if name == "completion":
-            # Weighted sampling without replacement by incoming links (Efraimidis and Spirakis)
-            kept.sort(key=lambda row: math.log(stable_unit(SEED, name, row["query"])) / row["weight"], reverse=True)
-        else:
-            kept.sort(key=lambda row: stable_unit(SEED, name, row["query"]))
-        seen = set()
-        chosen = []
-        for row in kept:
-            if row["query"] in seen:
-                continue
-            seen.add(row["query"])
-            chosen.append({"query": row["query"], "targets": row["targets"], "split": split_of(row["query"])})
-            if size is not None and len(chosen) >= size:
-                break
-
+        # completion weights by incoming links
+        chosen = sample_queries(kept, SEED, name, SIZES[name], weighted=name == "completion")
         path = os.path.join(QUERY_DIR, f"{name}.tsv")
-        os.makedirs(QUERY_DIR, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as out:
-            out.write("query\ttargets\tsplit\n")
-            for row in chosen:
-                out.write(f"{row['query']}\t{format_targets(row['targets'], graded)}\t{row['split']}\n")
+        write_queries(path, chosen, graded)
         splits = collections.Counter(row["split"] for row in chosen)
         print(f"{name}: {len(pool)} candidates, {dropped} with no target in the corpus, wrote {len(chosen)} "
               f"({splits['tune']} tune, {splits['holdout']} holdout) to {os.path.relpath(path, REPO_DIR)}",

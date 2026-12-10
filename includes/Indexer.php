@@ -63,7 +63,7 @@ class Indexer {
 	public function deleteAfterSend( int $pageId ): void {
 		DeferredUpdates::addCallableUpdate( function () use ( $pageId ) {
 			$this->runOrQueue( $pageId, function () use ( $pageId ) {
-				$this->delete( [ $pageId ] );
+				$this->send( [ 'documents' => [], 'absent' => [ $pageId ] ], $this->indexState->writeTargets() );
 				return [];
 			} );
 		} );
@@ -119,15 +119,8 @@ class Indexer {
 		}
 		$built = $this->documentBuilder->build(
 			$pageIds, $parserOutputs, $this->connectionProvider->getPrimaryDatabase() );
-		$this->write( $built, $targets );
+		$this->send( $built, $targets );
 		return $built['failed'];
-	}
-
-	/**
-	 * @param int[] $pageIds
-	 */
-	public function delete( array $pageIds ): void {
-		$this->write( [ 'documents' => [], 'absent' => $pageIds ], $this->indexState->writeTargets() );
 	}
 
 	/**
@@ -141,28 +134,6 @@ class Indexer {
 	}
 
 	/**
-	 * Sends documents that prepare() built to the given indexes without waiting for Meilisearch,
-	 * so the caller can render more pages while Meilisearch indexes these.
-	 *
-	 * @param array $built One result of prepare(), or several merged
-	 * @param array{pages: string[], sections: string[]} $targets
-	 * @return array[] The enqueued tasks
-	 */
-	public function send( array $built, array $targets ): array {
-		return $this->write( $built, $targets );
-	}
-
-	/**
-	 * Waits until Meilisearch has processed tasks that send() enqueued.
-	 *
-	 * @param array[] $tasks
-	 * @param float $timeout Seconds to wait for each task
-	 */
-	public function settle( array $tasks, float $timeout ): void {
-		$this->waitForAll( $tasks, $timeout );
-	}
-
-	/**
 	 * Renders pages and writes their documents to the given indexes, then waits for Meilisearch.
 	 *
 	 * @param int[] $pageIds
@@ -171,8 +142,8 @@ class Indexer {
 	 * @return int[] Pages whose documents could not be built
 	 */
 	public function indexInto( array $pageIds, array $targets, float $timeout ): array {
-		$built = $this->documentBuilder->build( $pageIds, [], $this->connectionProvider->getReplicaDatabase() );
-		$this->waitForAll( $this->write( $built, $targets ), $timeout );
+		$built = $this->prepare( $pageIds );
+		$this->settle( $this->send( $built, $targets ), $timeout );
 		return $built['failed'];
 	}
 
@@ -183,15 +154,18 @@ class Indexer {
 	 * @param array{pages: string[], sections: string[]} $targets
 	 */
 	public function deleteFrom( array $pageIds, array $targets, float $timeout ): void {
-		$this->waitForAll( $this->write( [ 'documents' => [], 'absent' => $pageIds ], $targets ), $timeout );
+		$this->settle( $this->send( [ 'documents' => [], 'absent' => $pageIds ], $targets ), $timeout );
 	}
 
 	/**
-	 * @param array $built Result of DocumentBuilder::build()
+	 * Sends documents that prepare() built to the given indexes without waiting for Meilisearch,
+	 * so the caller can render more pages while Meilisearch indexes these.
+	 *
+	 * @param array $built One result of prepare() or DocumentBuilder::build(), or several merged
 	 * @param array{pages: string[], sections: string[]} $targets
 	 * @return array[] The enqueued tasks
 	 */
-	private function write( array $built, array $targets ): array {
+	public function send( array $built, array $targets ): array {
 		$pageDocuments = array_column( $built['documents'], 'page' );
 		$sectionDocuments = array_merge( [], ...array_column( $built['documents'], 'sections' ) );
 		$absent = $built['absent'];
@@ -218,7 +192,13 @@ class Indexer {
 		return $tasks;
 	}
 
-	private function waitForAll( array $tasks, float $timeout ): void {
+	/**
+	 * Waits until Meilisearch has processed tasks that send() enqueued.
+	 *
+	 * @param array[] $tasks
+	 * @param float $timeout Seconds to wait for each task
+	 */
+	public function settle( array $tasks, float $timeout ): void {
 		foreach ( $tasks as $task ) {
 			$this->client->waitForTask( $task, $timeout );
 		}
