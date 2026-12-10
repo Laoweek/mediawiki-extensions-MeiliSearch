@@ -51,14 +51,10 @@ class Client {
 	/**
 	 * @param string $index
 	 * @param string $id
-	 * @param string[] $fields Fields to return, all displayed fields when empty
 	 * @return array|null Null when the document does not exist
 	 */
-	public function getDocument( string $index, string $id, array $fields = [] ): ?array {
+	public function getDocument( string $index, string $id ): ?array {
 		$path = $this->indexPath( $index, 'documents/' . rawurlencode( $id ) );
-		if ( $fields ) {
-			$path .= '?fields=' . rawurlencode( implode( ',', $fields ) );
-		}
 		try {
 			return $this->request( 'GET', $path, null, self::SEARCH_TIMEOUT );
 		} catch ( MeiliSearchException $e ) {
@@ -92,11 +88,6 @@ class Client {
 	public function updateDocuments( string $index, array $documents ): array {
 		return $this->request( 'PUT', $this->indexPath( $index, 'documents?skipCreation=true' ), $documents,
 			self::WRITE_TIMEOUT );
-	}
-
-	public function deleteDocument( string $index, string $id ): array {
-		return $this->request( 'DELETE', $this->indexPath( $index, 'documents/' . rawurlencode( $id ) ),
-			null, self::WRITE_TIMEOUT );
 	}
 
 	public function deleteByFilter( string $index, string $filter ): array {
@@ -155,25 +146,12 @@ class Client {
 		return $this->request( 'POST', $this->indexPath( $index, 'compact' ), null, self::WRITE_TIMEOUT );
 	}
 
-	public function stats( ?string $index = null ): array {
-		$path = $index === null ? 'stats' : $this->indexPath( $index, 'stats' );
-		return $this->request( 'GET', $path, null, self::SEARCH_TIMEOUT );
+	public function stats(): array {
+		return $this->request( 'GET', 'stats', null, self::SEARCH_TIMEOUT );
 	}
 
 	public function version(): array {
 		return $this->request( 'GET', 'version', null, self::SEARCH_TIMEOUT );
-	}
-
-	/**
-	 * @return bool Whether the server answered and reported itself available
-	 */
-	public function health(): bool {
-		try {
-			$health = $this->request( 'GET', 'health', null, self::SEARCH_TIMEOUT );
-		} catch ( MeiliSearchException $e ) {
-			return false;
-		}
-		return ( $health['status'] ?? null ) === 'available';
 	}
 
 	/**
