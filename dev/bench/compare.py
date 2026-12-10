@@ -18,15 +18,11 @@ import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from run import GRADED_CLASSES, SURFACE_ORDER, primary_metric  # noqa: E402
+from run import GRADED_CLASSES, SURFACE_ORDER, primary_metric, record_key  # noqa: E402
 
 def load(path: str) -> dict:
     with open(path, encoding="utf-8") as file:
         return json.load(file)
-
-
-def query_key(record: dict) -> tuple:
-    return (record["surface"], record["class"], record["query"], record.get("target_title", ""))
 
 
 def query_score(record: dict) -> float:
@@ -76,12 +72,12 @@ def main() -> None:
             cells.append(cell)
         print(f"| {surface} | {query_class} | {metric} | " + " | ".join(cells) + " |")
 
-    records_a = {query_key(r): r for r in a["records"] if r["engine"] == engine_a}
+    records_a = {record_key(r): r for r in a["records"] if r["engine"] == engine_a}
     changes = []
     for record_b in b["records"]:
         if record_b["engine"] != engine_b:
             continue
-        record_a = records_a.get(query_key(record_b))
+        record_a = records_a.get(record_key(record_b))
         if record_a is None:
             continue
         delta = query_score(record_b) - query_score(record_a)
