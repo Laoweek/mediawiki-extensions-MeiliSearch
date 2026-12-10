@@ -176,7 +176,6 @@ class SearchHooks implements SearchGetNearMatchHook, SearchResultProvideDescript
 			$this->logSkipped( 'circuit breaker open' );
 			return null;
 		}
-		$locale = $this->languageProfile->locale();
 		try {
 			if ( !$this->indexState->isReady() ) {
 				$this->logSkipped( 'index not ready' );
@@ -185,7 +184,7 @@ class SearchHooks implements SearchGetNearMatchHook, SearchResultProvideDescript
 			return $this->client->search( $index, [
 				'q' => '',
 				'filter' => [ $keyFilter, Filter::in( 'namespace', $namespaces ) ],
-			] + $parameters + ( $locale === null ? [] : [ 'locales' => [ $locale ] ] ),
+			] + $parameters + $this->languageProfile->localesParameter(),
 				Client::COMPLETION_TIMEOUT )['hits'];
 		} catch ( MeiliSearchException $e ) {
 			$this->breaker->recordFailure( $e );
