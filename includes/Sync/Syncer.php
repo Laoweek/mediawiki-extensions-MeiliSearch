@@ -270,11 +270,7 @@ class Syncer {
 		while ( true ) {
 			$stopReason = $this->stopReason();
 			if ( $stopReason !== null ) {
-				$this->settleBatch( $pending, false );
-				$this->settleBatch( $this->sendBatch( $unsent, $targets ), true );
-				$this->output( "The build pauses after page {$this->state['building']['cursor']}: $stopReason. " .
-					"The next run continues it.\n" );
-				return false;
+				break;
 			}
 			$pageIds = array_map( 'intval', $dbr->newSelectQueryBuilder()
 				->select( 'page_id' )
@@ -286,9 +282,7 @@ class Syncer {
 				->caller( __METHOD__ )
 				->fetchFieldValues() );
 			if ( !$pageIds ) {
-				$this->settleBatch( $pending, false );
-				$this->settleBatch( $this->sendBatch( $unsent, $targets ), true );
-				return true;
+				break;
 			}
 
 			$batchStart = microtime( true );
@@ -308,6 +302,14 @@ class Syncer {
 			}
 			$this->slowestBatch = max( $this->slowestBatch, microtime( true ) - $batchStart );
 		}
+		$this->settleBatch( $pending, false );
+		$this->settleBatch( $this->sendBatch( $unsent, $targets ), true );
+		if ( $stopReason === null ) {
+			return true;
+		}
+		$this->output( "The build pauses after page {$this->state['building']['cursor']}: $stopReason. " .
+			"The next run continues it.\n" );
+		return false;
 	}
 
 	/**
