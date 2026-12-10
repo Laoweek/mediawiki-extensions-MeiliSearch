@@ -17,7 +17,6 @@ import argparse
 import collections
 import csv
 import json
-import math
 import os
 import re
 import sys
@@ -32,7 +31,7 @@ from benchlib import (  # noqa: E402
     REPO_DIR,
     Pages,
     read_corpus,
-    split_of,
+    sample_queries,
     stable_unit,
     title_batches,
     write_queries,
@@ -79,20 +78,7 @@ class Wiki:
 
 
 def unique_rows(name: str, rows: list[dict], weighted: bool = False) -> list[dict]:
-    if weighted:
-        rows.sort(key=lambda row: math.log(stable_unit(SEED, name, row["query"])) / row["weight"], reverse=True)
-    else:
-        rows.sort(key=lambda row: stable_unit(SEED, name, row["query"]))
-    seen = set()
-    chosen = []
-    for row in rows:
-        if row["query"] in seen:
-            continue
-        seen.add(row["query"])
-        chosen.append({"query": row["query"], "targets": row["targets"], "split": split_of(row["query"])})
-        if len(chosen) >= SIZES[name]:
-            break
-    return chosen
+    return sample_queries(rows, SEED, name, SIZES[name], weighted)
 
 
 def main() -> None:
