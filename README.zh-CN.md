@@ -37,7 +37,7 @@
 
 | 组件 | 支持 |
 |---|---|
-| MediaWiki | 1.43（LTS）、1.45 和 1.46，每个版本都在 CI 中测试 |
+| MediaWiki | 1.43（LTS）、1.45、1.46 和 1.47（LTS），每个版本都在 CI 中测试 |
 | PHP | 所用 MediaWiki 版本要求的版本（1.43 要求 8.1 或更高） |
 | Meilisearch | 1.56 或更高。CI 测试 1.56 和最新版本 |
 | Composer | 用来安装依赖 [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) 和 [`wamania/php-stemmer`](https://packagist.org/packages/wamania/php-stemmer) |

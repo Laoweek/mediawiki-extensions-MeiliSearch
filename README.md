@@ -37,7 +37,7 @@ A page with a name of exactly the query, compared the way Enter compares names, 
 
 | Component | Supported |
 |---|---|
-| MediaWiki | 1.43 (LTS), 1.45 and 1.46, each tested in CI |
+| MediaWiki | 1.43 (LTS), 1.45, 1.46 and 1.47 (LTS), each tested in CI |
 | PHP | What your MediaWiki version requires (8.1 or later for 1.43) |
 | Meilisearch | 1.56 or later. CI tests 1.56 and the newest release |
 | Composer | To install the dependencies, [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) and [`wamania/php-stemmer`](https://packagist.org/packages/wamania/php-stemmer) |

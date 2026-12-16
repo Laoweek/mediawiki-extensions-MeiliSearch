@@ -19,13 +19,25 @@ class SpecialSearchMisses extends SpecialPage {
 	private const MIN_COUNTS = [ 1, 2, 3, 5, 10 ];
 	private const LIMITS = [ 50, 100, 250, 500 ];
 	private const TOKEN_SALT = 'meilisearch-dismiss-misses';
+	private const RESTRICTION = 'meilisearch-misses';
 	private const REDIRECT_PRELOAD = 'MediaWiki:Meilisearch-misses-redirect-preload';
 
 	public function __construct(
 		private readonly MissRecorder $missRecorder,
 		private readonly LinkBatchFactory $linkBatchFactory
 	) {
-		parent::__construct( 'SearchMisses', 'meilisearch-misses' );
+		// MediaWiki 1.47 throws when the constructor gets a restriction, and before 1.46
+		// userCanExecute() and isRestricted() read only the restriction the constructor sets.
+		if ( version_compare( MW_VERSION, '1.46', '<' ) ) {
+			parent::__construct( 'SearchMisses', self::RESTRICTION );
+		} else {
+			parent::__construct( 'SearchMisses' );
+		}
+	}
+
+	/** @inheritDoc */
+	public function getRestriction(): string {
+		return self::RESTRICTION;
 	}
 
 	/** @inheritDoc */

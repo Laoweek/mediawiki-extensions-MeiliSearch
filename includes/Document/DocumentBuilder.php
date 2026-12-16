@@ -128,7 +128,7 @@ class DocumentBuilder {
 		}
 
 		if ( $handler instanceof WikitextContentHandler ) {
-			$extracted = $this->textExtractor()->extract( $output->getRawText(), $output->getTOCData() );
+			$extracted = $this->textExtractor()->extract( $output->getContentHolderText(), $output->getTOCData() );
 		} else {
 			$data = $handler->getDataForSearchIndex( $page, $output, $this->searchEngine() );
 			$extracted = ExtractedText::fromPlainText( trim( (string)( $data['text'] ?? '' ) ) );
