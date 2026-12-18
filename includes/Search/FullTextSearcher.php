@@ -216,7 +216,7 @@ class FullTextSearcher {
 	 * @param bool $descending
 	 * @param int $offset
 	 * @param int $limit
-	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool}
+	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool, typos: int}
 	 * @throws MeiliSearchException
 	 */
 	public function searchSorted(

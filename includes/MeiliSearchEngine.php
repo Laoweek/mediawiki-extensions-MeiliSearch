@@ -41,10 +41,10 @@ use Wikimedia\ObjectFactory\ObjectFactory;
  * SearchUpdate, which this class forwards to it.
  */
 class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
-	/** Sort name => [ document field, descending ] */
 	/** Results whose matched words may correct a misspelled query. */
 	private const CORRECTION_HITS = 3;
 
+	/** Sort name => [ document field, descending ] */
 	private const SORTS = [
 		'last_edit_desc' => [ 'touched', true ],
 		'last_edit_asc' => [ 'touched', false ],
@@ -240,7 +240,7 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 	}
 
 	/**
-	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool}
+	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool, typos: int}
 	 * @throws MeiliSearchException
 	 */
 	private function find( FullTextSearcher $searcher, ParsedQuery $parsed, array $filters ): array {

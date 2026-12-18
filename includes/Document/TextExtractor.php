@@ -230,7 +230,9 @@ class TextExtractor {
 	 * @throws InvalidArgumentException Naming the first selector with syntax this class does not support
 	 */
 	public static function checkSelectors( array $selectors ): void {
-		array_map( [ self::class, 'toXPath' ], $selectors );
+		foreach ( $selectors as $selector ) {
+			self::toXPath( $selector );
+		}
 	}
 
 	/**

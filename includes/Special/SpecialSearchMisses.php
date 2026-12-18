@@ -156,7 +156,7 @@ class SpecialSearchMisses extends SpecialPage {
 			$title = Title::newFromText( $entry['query'] );
 			$titles[$i] = $title && $title->getDBkey() !== '' ? $title : null;
 		}
-		$existable = array_filter( $titles, static fn ( ?Title $title ) => $title?->canExist() );
+		$existable = array_filter( $titles, static fn ( ?Title $title ) => (bool)$title?->canExist() );
 		$this->linkBatchFactory->newLinkBatch( $existable )
 			->setCaller( __METHOD__ )
 			->execute();

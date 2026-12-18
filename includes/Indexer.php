@@ -191,7 +191,7 @@ class Indexer {
 
 	/**
 	 * @param int $pageId
-	 * @param callable(): int[] $write Returns the pages it could not index
+	 * @param callable $write Returns the IDs of the pages it could not index
 	 */
 	private function runOrQueue( int $pageId, callable $write ): void {
 		try {

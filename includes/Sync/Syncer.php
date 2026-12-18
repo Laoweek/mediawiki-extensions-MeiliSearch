@@ -751,7 +751,7 @@ class Syncer {
 			$state = $this->state ?? $this->indexState->get();
 			$state['lastError'] = $error;
 			$this->indexState->save( $state );
-		} catch ( Exception $e ) {
+		} catch ( Exception ) {
 			// Meilisearch is often the cause; the caller reports the error either way.
 		}
 	}
