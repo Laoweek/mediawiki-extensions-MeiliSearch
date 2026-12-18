@@ -7,8 +7,8 @@ use SearchResult as CoreSearchResult;
 
 /**
  * One full text hit. Every getter is answered from the Meilisearch hit and its snippet
- * section, so showing a result loads no revision and no page text. It implements every
- * getter itself because MediaWiki 1.47 turned the core class into an abstract one.
+ * section, so showing a result loads no revision and no page text. The core class is abstract,
+ * so this one implements every getter.
  */
 class SearchResult extends CoreSearchResult {
 	private Title $title;

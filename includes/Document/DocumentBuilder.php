@@ -278,11 +278,9 @@ class DocumentBuilder {
 	}
 
 	/**
-	 * @param ParserOutput $output
-	 * @param string|ParserOutputLinkTypes $linkType A string constant in MediaWiki 1.43, an enum case later
 	 * @return string[] Titles with namespace, the form the hastemplate: and linksto: filters use
 	 */
-	private function linkedTitles( ParserOutput $output, $linkType ): array {
+	private function linkedTitles( ParserOutput $output, ParserOutputLinkTypes $linkType ): array {
 		$titles = [];
 		foreach ( $output->getLinkList( $linkType ) as $link ) {
 			$titles[] = Title::newFromLinkTarget( $link['link'] )->getPrefixedText();

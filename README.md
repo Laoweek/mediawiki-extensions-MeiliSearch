@@ -1,6 +1,6 @@
 # MeiliSearch
 
-A [Meilisearch](https://www.meilisearch.com) search backend for MediaWiki 1.43 and later. One small server process gives every search box, results page and search API on the wiki fast, typo-tolerant, language-aware search.
+A [Meilisearch](https://www.meilisearch.com) search backend for MediaWiki 1.47. One small server process gives every search box, results page and search API on the wiki fast, typo-tolerant, language-aware search.
 
 The extension knows nothing about any particular wiki. Everything it indexes comes from data every wiki already has (titles, redirects, display titles, headings, categories, page text and the text of uploaded files), and every site-specific choice is a setting. It replaces MediaWiki's built-in database search and needs neither Elasticsearch nor Java.
 
@@ -37,8 +37,8 @@ A page with a name of exactly the query, compared the way Enter compares names, 
 
 | Component | Supported |
 |---|---|
-| MediaWiki | 1.43 (LTS), 1.45, 1.46 and 1.47 (LTS), each tested in CI |
-| PHP | What your MediaWiki version requires (8.1 or later for 1.43) |
+| MediaWiki | 1.47 (LTS), tested in CI |
+| PHP | 8.3 or later, as MediaWiki 1.47 requires |
 | Meilisearch | 1.56 or later. CI tests 1.56 and the newest release |
 | Composer | To install the dependencies, [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) and [`wamania/php-stemmer`](https://packagist.org/packages/wamania/php-stemmer) |
 | APCu | The PHP extension, strongly recommended. The circuit breaker and the cached index state live in it. Without it, while the server hangs every search waits for request timeouts of up to 2 seconds each |

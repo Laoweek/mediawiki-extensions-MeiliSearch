@@ -10,7 +10,7 @@
 # Usage: run.sh <fixture language, for example en>
 #
 # Needs docker, curl and jq. The images come from these variables:
-#   MEDIAWIKI_TEST_IMAGE    official MediaWiki image, default mediawiki:1.43
+#   MEDIAWIKI_TEST_IMAGE    official MediaWiki image, default mediawiki:1.47
 #   MEILISEARCH_TEST_IMAGE  Meilisearch image, default getmeili/meilisearch:v1.56
 #   COMPOSER_TEST_IMAGE     Composer image that installs the extension's dependencies, default composer:2
 # It binds 127.0.0.1:8080 and 127.0.0.1:7700 and removes its containers when it ends. To run
@@ -28,7 +28,7 @@ if [[ $# -ne 1 || ! -f "$E2E_DIR/fixtures/${1:-}/cases.json" ]]; then
   echo "usage: $0 <fixture language, one of: $(ls "$E2E_DIR/fixtures")>" >&2
   exit 2
 fi
-MEDIAWIKI_TEST_IMAGE=${MEDIAWIKI_TEST_IMAGE:-mediawiki:1.43}
+MEDIAWIKI_TEST_IMAGE=${MEDIAWIKI_TEST_IMAGE:-mediawiki:1.47}
 MEILI_IMAGE=${MEILISEARCH_TEST_IMAGE:-getmeili/meilisearch:v1.56}
 COMPOSER_IMAGE=${COMPOSER_TEST_IMAGE:-composer:2}
 

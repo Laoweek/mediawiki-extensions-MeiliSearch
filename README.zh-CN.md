@@ -1,6 +1,6 @@
 # MeiliSearch
 
-用 [Meilisearch](https://www.meilisearch.com) 作为 MediaWiki 1.43 及以上版本的搜索后端。一个小小的服务进程，就能让 wiki 上所有搜索框、搜索结果页和搜索 API 变得快速、容错拼写并理解语言。
+用 [Meilisearch](https://www.meilisearch.com) 作为 MediaWiki 1.47 的搜索后端。一个小小的服务进程，就能让 wiki 上所有搜索框、搜索结果页和搜索 API 变得快速、容错拼写并理解语言。
 
 扩展不针对任何特定的 wiki。它索引的内容全部来自每个 wiki 都有的数据（标题、重定向、显示标题、章节标题、分类、正文和上传文件的文字），所有与站点相关的选择都是设置项。它替换 MediaWiki 自带的数据库搜索，不需要 Elasticsearch，也不需要 Java。
 
@@ -37,8 +37,8 @@
 
 | 组件 | 支持 |
 |---|---|
-| MediaWiki | 1.43（LTS）、1.45、1.46 和 1.47（LTS），每个版本都在 CI 中测试 |
-| PHP | 所用 MediaWiki 版本要求的版本（1.43 要求 8.1 或更高） |
+| MediaWiki | 1.47（LTS），在 CI 中测试 |
+| PHP | 8.3 或更高，MediaWiki 1.47 的要求 |
 | Meilisearch | 1.56 或更高。CI 测试 1.56 和最新版本 |
 | Composer | 用来安装依赖 [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) 和 [`wamania/php-stemmer`](https://packagist.org/packages/wamania/php-stemmer) |
 | APCu | PHP 扩展，强烈建议安装。断路器和缓存的索引状态都存在里面。没有它时，服务器卡住期间每次搜索都要等请求超时，每个请求最多 2 秒 |

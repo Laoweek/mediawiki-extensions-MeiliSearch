@@ -38,9 +38,6 @@ class SearchResultSet extends CoreSearchResultSet {
 		return $this->totalHits;
 	}
 
-	/**
-	 * Read by MediaWiki 1.44 and later.
-	 */
 	public function isApproximateTotalHits(): bool {
 		return $this->approximateTotal;
 	}
