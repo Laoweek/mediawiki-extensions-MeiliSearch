@@ -31,21 +31,12 @@ class IndexHooks implements
 	PageSaveCompleteHook,
 	UploadCompleteHook
 {
-	private Indexer $indexer;
-	private RedirectLookup $redirectLookup;
-	private RevisionLookup $revisionLookup;
-	private SyncTrigger $syncTrigger;
-
 	public function __construct(
-		Indexer $indexer,
-		RedirectLookup $redirectLookup,
-		RevisionLookup $revisionLookup,
-		SyncTrigger $syncTrigger
+		private readonly Indexer $indexer,
+		private readonly RedirectLookup $redirectLookup,
+		private readonly RevisionLookup $revisionLookup,
+		private readonly SyncTrigger $syncTrigger
 	) {
-		$this->indexer = $indexer;
-		$this->redirectLookup = $redirectLookup;
-		$this->revisionLookup = $revisionLookup;
-		$this->syncTrigger = $syncTrigger;
 	}
 
 	public function onLinksUpdateComplete( $linksUpdate, $ticket ) {

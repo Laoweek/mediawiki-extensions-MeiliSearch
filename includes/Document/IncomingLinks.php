@@ -14,10 +14,9 @@ class IncomingLinks {
 	/** Titles per query, so the IN list stays short. */
 	private const TITLES_PER_QUERY = 500;
 
-	private LinksMigration $linksMigration;
-
-	public function __construct( LinksMigration $linksMigration ) {
-		$this->linksMigration = $linksMigration;
+	public function __construct(
+		private readonly LinksMigration $linksMigration
+	) {
 	}
 
 	/**

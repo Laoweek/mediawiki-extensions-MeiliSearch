@@ -6,7 +6,7 @@ namespace MediaWiki\Extension\MeiliSearch;
  * Names of this wiki's indexes. A per-wiki prefix lets several wikis share one server.
  */
 class IndexNames {
-	private string $prefix;
+	private readonly string $prefix;
 
 	public function __construct( string $prefix ) {
 		$this->prefix = preg_replace( '/[^A-Za-z0-9_-]/', '_', $prefix );

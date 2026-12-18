@@ -11,11 +11,12 @@ use Throwable;
  * A failed Meilisearch call: no connection, an HTTP error, invalid JSON or a failed task.
  */
 class MeiliSearchException extends RuntimeException {
-	private ?string $meiliCode;
-
-	public function __construct( string $message, ?string $meiliCode = null, ?Throwable $previous = null ) {
+	public function __construct(
+		string $message,
+		private readonly ?string $meiliCode = null,
+		?Throwable $previous = null
+	) {
 		parent::__construct( $message, 0, $previous );
-		$this->meiliCode = $meiliCode;
 	}
 
 	/**

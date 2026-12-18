@@ -33,32 +33,18 @@ class DocumentBuilder {
 	private const FILE_TEXT_LIMIT = 50000;
 	private const NAME_FIELDS = [ 'name_variants', 'name_chars', 'name_latin', 'name_initials' ];
 
-	private Config $config;
-	private LanguageProfile $languageProfile;
-	private WikiPageFactory $wikiPageFactory;
-	private RepoGroup $repoGroup;
-	private SearchEngineFactory $searchEngineFactory;
-	private IncomingLinks $incomingLinks;
-	private LoggerInterface $logger;
 	private ?TextExtractor $textExtractor = null;
 	private ?SearchEngine $searchEngine = null;
 
 	public function __construct(
-		Config $mainConfig,
-		LanguageProfile $languageProfile,
-		WikiPageFactory $wikiPageFactory,
-		RepoGroup $repoGroup,
-		SearchEngineFactory $searchEngineFactory,
-		IncomingLinks $incomingLinks,
-		LoggerInterface $logger
+		private readonly Config $config,
+		private readonly LanguageProfile $languageProfile,
+		private readonly WikiPageFactory $wikiPageFactory,
+		private readonly RepoGroup $repoGroup,
+		private readonly SearchEngineFactory $searchEngineFactory,
+		private readonly IncomingLinks $incomingLinks,
+		private readonly LoggerInterface $logger
 	) {
-		$this->config = $mainConfig;
-		$this->languageProfile = $languageProfile;
-		$this->wikiPageFactory = $wikiPageFactory;
-		$this->repoGroup = $repoGroup;
-		$this->searchEngineFactory = $searchEngineFactory;
-		$this->incomingLinks = $incomingLinks;
-		$this->logger = $logger;
 	}
 
 	/**

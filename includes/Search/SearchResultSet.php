@@ -10,8 +10,6 @@ use Wikimedia\HtmlArmor\HtmlArmor;
  * rewritten query when the original query found nothing.
  */
 class SearchResultSet extends CoreSearchResultSet {
-	private int $totalHits;
-	private bool $approximateTotal;
 	private ?string $suggestion = null;
 	private ?string $rewrittenQuery = null;
 
@@ -23,12 +21,14 @@ class SearchResultSet extends CoreSearchResultSet {
 	 * @param bool $approximateTotal Whether the total is Meilisearch's estimate
 	 */
 	public function __construct(
-		array $results, int $totalHits, bool $hasMoreResults, bool $containedSyntax, bool $approximateTotal
+		array $results,
+		private readonly int $totalHits,
+		bool $hasMoreResults,
+		bool $containedSyntax,
+		private readonly bool $approximateTotal
 	) {
 		parent::__construct( $containedSyntax, $hasMoreResults );
 		$this->results = $results;
-		$this->totalHits = $totalHits;
-		$this->approximateTotal = $approximateTotal;
 		foreach ( $results as $result ) {
 			$this->augmentResult( $result );
 		}

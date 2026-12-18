@@ -27,24 +27,19 @@ class FullTextSearcher {
 	private const PAGE_HIGHLIGHTS = [ 'title', 'display_title', 'redirects', 'category' ];
 	private const SECTION_FIELDS = [ 'page_id', 'n', 'heading', 'anchor' ];
 
-	private Client $client;
-	private IndexNames $indexNames;
-	/** @var array{locales?: string[]} */
-	private array $locales;
-	/** @var string[]|null Null to name no attributes */
-	private ?array $defaultSearchOn;
-
 	/**
 	 * @param Client $client
 	 * @param IndexNames $indexNames
 	 * @param array{locales?: string[]} $locales LanguageProfile::localesParameter()
-	 * @param string[] $defaultSearchOn Schema::defaultSearchOn()
+	 * @param string[]|null $defaultSearchOn Schema::defaultSearchOn(). Becomes null, to name no
+	 *  attributes, when the index rejects them
 	 */
-	public function __construct( Client $client, IndexNames $indexNames, array $locales, array $defaultSearchOn ) {
-		$this->client = $client;
-		$this->indexNames = $indexNames;
-		$this->locales = $locales;
-		$this->defaultSearchOn = $defaultSearchOn;
+	public function __construct(
+		private readonly Client $client,
+		private readonly IndexNames $indexNames,
+		private readonly array $locales,
+		private ?array $defaultSearchOn
+	) {
 	}
 
 	/**

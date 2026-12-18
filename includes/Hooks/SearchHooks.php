@@ -20,35 +20,21 @@ use MediaWiki\Title\Title;
 use Psr\Log\LoggerInterface;
 
 class SearchHooks implements SearchGetNearMatchHook, SearchResultProvideDescriptionHook {
-	private Client $client;
-	private IndexNames $indexNames;
-	private IndexState $indexState;
-	private LanguageProfile $languageProfile;
-	private Breaker $breaker;
-	private Config $config;
-	private PageProps $pageProps;
-	private LoggerInterface $logger;
+	private readonly LoggerInterface $logger;
 	/** @var array<string,true> Name lookups already made in this request */
 	private array $lookedUp = [];
 	/** @var array<string,true> */
 	private array $loggedReasons = [];
 
 	public function __construct(
-		Client $client,
-		IndexNames $indexNames,
-		IndexState $indexState,
-		LanguageProfile $languageProfile,
-		Breaker $breaker,
-		Config $config,
-		PageProps $pageProps
+		private readonly Client $client,
+		private readonly IndexNames $indexNames,
+		private readonly IndexState $indexState,
+		private readonly LanguageProfile $languageProfile,
+		private readonly Breaker $breaker,
+		private readonly Config $config,
+		private readonly PageProps $pageProps
 	) {
-		$this->client = $client;
-		$this->indexNames = $indexNames;
-		$this->indexState = $indexState;
-		$this->languageProfile = $languageProfile;
-		$this->breaker = $breaker;
-		$this->config = $config;
-		$this->pageProps = $pageProps;
 		$this->logger = LoggerFactory::getInstance( 'MeiliSearch' );
 	}
 

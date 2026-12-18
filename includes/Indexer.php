@@ -17,30 +17,15 @@ use Wikimedia\Rdbms\IConnectionProvider;
  * Writes page documents to the indexes: live updates after edits, and batches for Sync.
  */
 class Indexer {
-	private Client $client;
-	private IndexState $indexState;
-	private DocumentBuilder $documentBuilder;
-	private IncomingLinks $incomingLinks;
-	private IConnectionProvider $connectionProvider;
-	private JobQueueGroup $jobQueueGroup;
-	private LoggerInterface $logger;
-
 	public function __construct(
-		Client $client,
-		IndexState $indexState,
-		DocumentBuilder $documentBuilder,
-		IncomingLinks $incomingLinks,
-		IConnectionProvider $connectionProvider,
-		JobQueueGroup $jobQueueGroup,
-		LoggerInterface $logger
+		private readonly Client $client,
+		private readonly IndexState $indexState,
+		private readonly DocumentBuilder $documentBuilder,
+		private readonly IncomingLinks $incomingLinks,
+		private readonly IConnectionProvider $connectionProvider,
+		private readonly JobQueueGroup $jobQueueGroup,
+		private readonly LoggerInterface $logger
 	) {
-		$this->client = $client;
-		$this->indexState = $indexState;
-		$this->documentBuilder = $documentBuilder;
-		$this->incomingLinks = $incomingLinks;
-		$this->connectionProvider = $connectionProvider;
-		$this->jobQueueGroup = $jobQueueGroup;
-		$this->logger = $logger;
 	}
 
 	/**

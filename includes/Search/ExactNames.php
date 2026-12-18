@@ -18,12 +18,10 @@ final class ExactNames {
 	/** Pages after these keep their usual rank. More pages that share a folded name are rare. */
 	public const LIMIT = 3;
 
-	private Client $client;
-	private string $index;
-
-	public function __construct( Client $client, string $index ) {
-		$this->client = $client;
-		$this->index = $index;
+	public function __construct(
+		private readonly Client $client,
+		private readonly string $index
+	) {
 	}
 
 	/**

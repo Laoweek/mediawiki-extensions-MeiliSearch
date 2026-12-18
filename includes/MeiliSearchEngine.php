@@ -52,17 +52,17 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		'create_timestamp_asc' => [ 'created', false ],
 	];
 
-	private Client $client;
-	private IndexNames $indexNames;
-	private IndexState $indexState;
-	private LanguageProfile $languageProfile;
-	private Breaker $breaker;
-	private SyncTrigger $syncTrigger;
-	private Schema $schema;
-	private Config $config;
-	private Language $contentLanguage;
-	private LinkBatchFactory $linkBatchFactory;
-	private LoggerInterface $logger;
+	private readonly Client $client;
+	private readonly IndexNames $indexNames;
+	private readonly IndexState $indexState;
+	private readonly LanguageProfile $languageProfile;
+	private readonly Breaker $breaker;
+	private readonly SyncTrigger $syncTrigger;
+	private readonly Schema $schema;
+	private readonly Config $config;
+	private readonly Language $contentLanguage;
+	private readonly LinkBatchFactory $linkBatchFactory;
+	private readonly LoggerInterface $logger;
 	private ?SearchEngine $databaseEngine = null;
 	/** @var array<string,true> */
 	private array $loggedFallbacks = [];
