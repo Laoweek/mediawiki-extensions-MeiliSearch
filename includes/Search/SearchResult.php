@@ -2,8 +2,10 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Search;
 
+use MediaWiki\Search\SearchResult as CoreSearchResult;
 use MediaWiki\Title\Title;
-use SearchResult as CoreSearchResult;
+use Wikimedia\Timestamp\ConvertibleTimestamp;
+use Wikimedia\Timestamp\TimestampFormat as TS;
 
 /**
  * One full text hit. Every getter is answered from the Meilisearch hit and its snippet
@@ -61,7 +63,9 @@ class SearchResult extends CoreSearchResult {
 			}
 		}
 
-		$this->timestamp = isset( $hit['touched'] ) ? wfTimestamp( TS_MW, (int)$hit['touched'] ) : '';
+		$this->timestamp = isset( $hit['touched'] )
+			? ConvertibleTimestamp::convert( TS::MW, (int)$hit['touched'] )
+			: '';
 		$this->byteSize = (int)( $hit['bytes'] ?? 0 );
 		$this->wordCount = (int)( $hit['words'] ?? 0 );
 	}

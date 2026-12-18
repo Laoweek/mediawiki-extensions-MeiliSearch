@@ -2,7 +2,6 @@
 
 namespace MediaWiki\Extension\MeiliSearch;
 
-use MediaWiki\Cache\LinkBatchFactory;
 use MediaWiki\Config\Config;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
@@ -21,15 +20,16 @@ use MediaWiki\Extension\MeiliSearch\Sync\SyncTrigger;
 use MediaWiki\Language\Language;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\Page\LinkBatchFactory;
+use MediaWiki\Search\PaginatingSearchEngine;
+use MediaWiki\Search\SearchDatabase;
+use MediaWiki\Search\SearchEngine;
+use MediaWiki\Search\SearchEngineFactory;
+use MediaWiki\Search\SearchSuggestion;
+use MediaWiki\Search\SearchSuggestionSet;
 use MediaWiki\Status\Status;
 use MediaWiki\Title\Title;
-use PaginatingSearchEngine;
 use Psr\Log\LoggerInterface;
-use SearchDatabase;
-use SearchEngine;
-use SearchEngineFactory;
-use SearchSuggestion;
-use SearchSuggestionSet;
 use Wikimedia\ObjectFactory\ObjectFactory;
 
 /**

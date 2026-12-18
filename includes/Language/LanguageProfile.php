@@ -6,7 +6,7 @@ use IntlBreakIterator;
 use MediaWiki\HookContainer\HookContainer;
 use MediaWiki\Language\ILanguageConverter;
 use MediaWiki\Language\Language;
-use MediaWiki\Languages\LanguageConverterFactory;
+use MediaWiki\Language\LanguageConverterFactory;
 use Normalizer;
 use Overtrue\Pinyin\Pinyin;
 use Transliterator;

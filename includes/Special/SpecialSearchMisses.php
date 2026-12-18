@@ -2,11 +2,11 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Special;
 
-use MediaWiki\Cache\LinkBatchFactory;
 use MediaWiki\Extension\MeiliSearch\MeiliSearchException;
 use MediaWiki\Extension\MeiliSearch\Misses\MissRecorder;
 use MediaWiki\Html\Html;
 use MediaWiki\HTMLForm\HTMLForm;
+use MediaWiki\Page\LinkBatchFactory;
 use MediaWiki\SpecialPage\SpecialPage;
 use MediaWiki\Title\Title;
 

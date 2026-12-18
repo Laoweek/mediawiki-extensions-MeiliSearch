@@ -3,9 +3,9 @@
 namespace MediaWiki\Extension\MeiliSearch\Job;
 
 use Exception;
-use GenericParameterJob;
-use Job;
 use MediaWiki\Extension\MeiliSearch\Sync\Syncer;
+use MediaWiki\JobQueue\GenericParameterJob;
+use MediaWiki\JobQueue\Job;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
 

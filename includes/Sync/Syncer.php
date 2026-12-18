@@ -15,6 +15,7 @@ use MediaWiki\Extension\MeiliSearch\Misses\MissRecorder;
 use MediaWiki\Extension\MeiliSearch\Schema;
 use Wikimedia\Rdbms\IConnectionProvider;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
+use Wikimedia\Timestamp\TimestampFormat as TS;
 
 /**
  * Does whatever the indexes need, within a time and memory budget: starts a full build when there
@@ -504,7 +505,7 @@ class Syncer {
 			$current = [];
 			foreach ( $rows as $row ) {
 				$afterId = (int)$row->page_id;
-				$revisionTime = (int)ConvertibleTimestamp::convert( TS_UNIX, $row->rev_timestamp );
+				$revisionTime = (int)ConvertibleTimestamp::convert( TS::UNIX, $row->rev_timestamp );
 				if ( !isset( $touched[$afterId] ) ) {
 					$missing[] = $afterId;
 				} elseif ( $touched[$afterId] < $revisionTime ) {

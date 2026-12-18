@@ -2,13 +2,13 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Sync;
 
-use JobQueueGroup;
 use MediaWiki\Config\Config;
 use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Extension\MeiliSearch\IndexNames;
 use MediaWiki\Extension\MeiliSearch\IndexState;
 use MediaWiki\Extension\MeiliSearch\Job\SyncJob;
 use MediaWiki\Extension\MeiliSearch\Schema;
+use MediaWiki\JobQueue\JobQueueGroup;
 use Psr\Log\LoggerInterface;
 use Throwable;
 use Wikimedia\ObjectCache\BagOStuff;

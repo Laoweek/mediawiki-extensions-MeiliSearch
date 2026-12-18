@@ -2,11 +2,11 @@
 
 namespace MediaWiki\Extension\MeiliSearch;
 
-use JobQueueGroup;
 use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Extension\MeiliSearch\Document\DocumentBuilder;
 use MediaWiki\Extension\MeiliSearch\Document\IncomingLinks;
 use MediaWiki\Extension\MeiliSearch\Job\UpdateJob;
+use MediaWiki\JobQueue\JobQueueGroup;
 use MediaWiki\Page\PageReference;
 use MediaWiki\Parser\ParserOutput;
 use Psr\Log\LoggerInterface;

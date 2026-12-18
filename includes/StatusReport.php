@@ -8,6 +8,7 @@ use MediaWiki\Extension\MeiliSearch\Sync\SyncTrigger;
 use Wikimedia\ObjectCache\BagOStuff;
 use Wikimedia\Rdbms\IConnectionProvider;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
+use Wikimedia\Timestamp\TimestampFormat as TS;
 
 /**
  * Whether search works and why not, for Special:SearchStatus and meta=meilisearchstatus.
@@ -322,6 +323,6 @@ class StatusReport {
 	}
 
 	private static function isoTime( int|float|null $unixTime ): ?string {
-		return $unixTime === null ? null : ConvertibleTimestamp::convert( TS_ISO_8601, (int)$unixTime );
+		return $unixTime === null ? null : ConvertibleTimestamp::convert( TS::ISO_8601, (int)$unixTime );
 	}
 }

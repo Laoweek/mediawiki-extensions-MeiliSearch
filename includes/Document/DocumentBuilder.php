@@ -7,19 +7,20 @@ use MediaWiki\Content\WikitextContentHandler;
 use MediaWiki\Content\WikiTextStructure;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
 use MediaWiki\Extension\MeiliSearch\Search\StemmedNames;
+use MediaWiki\FileRepo\RepoGroup;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Parser\ParserOutputLinkTypes;
 use MediaWiki\Parser\Sanitizer;
+use MediaWiki\Search\SearchEngine;
+use MediaWiki\Search\SearchEngineFactory;
 use MediaWiki\Title\Title;
 use Psr\Log\LoggerInterface;
-use RepoGroup;
-use SearchEngine;
-use SearchEngineFactory;
 use stdClass;
 use Throwable;
 use Wikimedia\Rdbms\IReadableDatabase;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
+use Wikimedia\Timestamp\TimestampFormat as TS;
 
 /**
  * Builds the pages index document and the sections index documents of pages.
@@ -160,8 +161,8 @@ class DocumentBuilder {
 			'rank' => $this->rank( $categories, $output ),
 			'links' => $links,
 			'popularity' => IncomingLinks::popularity( $links ),
-			'touched' => (int)ConvertibleTimestamp::convert( TS_UNIX, $row->rev_timestamp ),
-			'created' => (int)ConvertibleTimestamp::convert( TS_UNIX, $created ),
+			'touched' => (int)ConvertibleTimestamp::convert( TS::UNIX, $row->rev_timestamp ),
+			'created' => (int)ConvertibleTimestamp::convert( TS::UNIX, $created ),
 			'bytes' => (int)$row->page_len,
 			'words' => $this->languageProfile->wordCount( $extracted->text ),
 			'language' => $title->getPageLanguage()->getCode(),

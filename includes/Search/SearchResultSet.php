@@ -2,8 +2,8 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Search;
 
-use HtmlArmor;
-use SearchResultSet as CoreSearchResultSet;
+use MediaWiki\Search\SearchResultSet as CoreSearchResultSet;
+use Wikimedia\HtmlArmor\HtmlArmor;
 
 /**
  * Full text results with Meilisearch's total, and the "Did you mean" suggestion or the
