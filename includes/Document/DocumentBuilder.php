@@ -18,6 +18,7 @@ use MediaWiki\Title\Title;
 use Psr\Log\LoggerInterface;
 use stdClass;
 use Throwable;
+use Wikimedia\HtmlArmor\HtmlArmor;
 use Wikimedia\Rdbms\IReadableDatabase;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
 use Wikimedia\Timestamp\TimestampFormat as TS;
@@ -252,9 +253,14 @@ class DocumentBuilder {
 	 * @return string|null Plain text of the display title without namespace, null when it is the title
 	 */
 	private function displayTitle( ParserOutput $output, Title $title ): ?string {
-		$html = $output->getDisplayTitle();
-		if ( $html === false ) {
-			return null;
+		$parts = $output->getDisplayTitleParts();
+		if ( $parts !== null ) {
+			[ $namespaceHtml, $separatorHtml, $mainHtml ] = array_map( HtmlArmor::getHtml( ... ), $parts );
+			$html = $namespaceHtml === '' ? $mainHtml : $namespaceHtml . $separatorHtml . $mainHtml;
+		} else {
+			// Parser cache entries from before MediaWiki 1.47 have no parts, only the property that
+			// DISPLAYTITLE sets.
+			$html = (string)$output->getPageProperty( 'displaytitle' );
 		}
 		$text = trim( Sanitizer::stripAllTags( $html ) );
 		$namespacePrefix = strtr( $title->getNsText(), '_', ' ' ) . ':';
