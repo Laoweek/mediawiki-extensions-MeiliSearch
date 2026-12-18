@@ -2,28 +2,32 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Job;
 
-use MediaWiki\JobQueue\GenericParameterJob;
+use MediaWiki\Extension\MeiliSearch\Indexer;
 use MediaWiki\JobQueue\Job;
-use MediaWiki\MediaWikiServices;
+use MediaWiki\JobQueue\JobSpecification;
 
 /**
  * Renders one page and writes its documents, or removes them when the page is gone or a redirect.
  * Used when the documents cannot be built from an output that is already rendered.
  */
-class UpdateJob extends Job implements GenericParameterJob {
-	public function __construct( array $params ) {
-		parent::__construct( 'meiliSearchUpdate', $params );
+class UpdateJob extends Job {
+	private const TYPE = 'meiliSearchUpdate';
+
+	public function __construct(
+		array $params,
+		private readonly Indexer $indexer
+	) {
+		parent::__construct( self::TYPE, $params );
 		$this->removeDuplicates = true;
 	}
 
-	public static function newSpec( int $pageId ): self {
-		return new self( [ 'pageId' => $pageId ] );
+	public static function newSpec( int $pageId ): JobSpecification {
+		return new JobSpecification( self::TYPE, [ 'pageId' => $pageId ], [ 'removeDuplicates' => true ] );
 	}
 
 	public function run() {
 		$pageId = (int)$this->params['pageId'];
-		$indexer = MediaWikiServices::getInstance()->get( 'MeiliSearch.Indexer' );
-		if ( $indexer->index( [ $pageId ] ) ) {
+		if ( $this->indexer->index( [ $pageId ] ) ) {
 			$this->setLastError( "Could not build the search documents of page $pageId" );
 			return false;
 		}

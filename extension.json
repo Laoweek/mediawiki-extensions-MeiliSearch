@@ -77,8 +77,22 @@
 		"includes/ServiceWiring.php"
 	],
 	"JobClasses": {
-		"meiliSearchSync": "MediaWiki\\Extension\\MeiliSearch\\Job\\SyncJob",
-		"meiliSearchUpdate": "MediaWiki\\Extension\\MeiliSearch\\Job\\UpdateJob"
+		"meiliSearchSync": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Job\\SyncJob",
+			"needsPage": false,
+			"services": [
+				"MainConfig",
+				"MeiliSearch.Syncer",
+				"JobQueueGroup"
+			]
+		},
+		"meiliSearchUpdate": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Job\\UpdateJob",
+			"needsPage": false,
+			"services": [
+				"MeiliSearch.Indexer"
+			]
+		}
 	},
 	"HookHandlers": {
 		"index": {
