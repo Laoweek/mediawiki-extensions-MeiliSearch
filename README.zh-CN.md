@@ -39,6 +39,7 @@
 |---|---|
 | MediaWiki | 1.47（LTS），在 CI 中测试 |
 | PHP | 8.3 或更高，MediaWiki 1.47 的要求 |
+| 读者的浏览器 | MediaWiki 1.47 支持的任何浏览器，因为扩展不添加 JavaScript 或 CSS。CI 在 Chrome 96 和 Firefox 95（Baseline 2021 中最旧的版本）以及最新的 Chrome 和 Firefox 中搜索 |
 | Meilisearch | 1.56 或更高。CI 测试 1.56 和最新版本 |
 | Composer | 用来安装依赖 [`overtrue/pinyin`](https://packagist.org/packages/overtrue/pinyin) 和 [`wamania/php-stemmer`](https://packagist.org/packages/wamania/php-stemmer) |
 | APCu | PHP 扩展，强烈建议安装。断路器和缓存的索引状态都存在里面。没有它时，服务器卡住期间每次搜索都要等请求超时，每个请求最多 2 秒 |

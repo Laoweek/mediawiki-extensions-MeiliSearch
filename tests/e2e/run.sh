@@ -3,9 +3,10 @@
 #
 # Starts a throwaway Meilisearch and an official MediaWiki image with SQLite, installs a wiki in
 # the fixture language, imports fixtures/<language>/pages.xml, builds the index with
-# MeiliSearch:Sync and checks every search surface over HTTP. Last, it removes the index and
-# checks that the job queue alone builds it again. The queries and the titles they must find
-# are in fixtures/<language>/cases.json, so this script holds no wiki content.
+# MeiliSearch:Sync and checks every search surface over HTTP, and the search box, Enter and
+# Special:Search in browsers. Last, it removes the index and checks that the job queue alone
+# builds it again. The queries and the titles they must find are in
+# fixtures/<language>/cases.json, so this script holds no wiki content.
 #
 # Usage: run.sh <fixture language, for example en>
 #
@@ -13,6 +14,10 @@
 #   MEDIAWIKI_TEST_IMAGE    official MediaWiki image, default mediawiki:1.47
 #   MEILISEARCH_TEST_IMAGE  Meilisearch image, default getmeili/meilisearch:v1.56
 #   COMPOSER_TEST_IMAGE     Composer image that installs the extension's dependencies, default composer:2
+#   BROWSER_TEST_IMAGES     Selenium standalone images, separated by spaces, each a browser that
+#                           searches the wiki. The default runs Chrome 96 and Firefox 95, the
+#                           oldest versions in Baseline 2021, and the newest Chrome and Firefox.
+#                           Set it empty to skip the browsers.
 # It binds 127.0.0.1:8080 and 127.0.0.1:7700 and removes its containers when it ends. To run
 # beside something else on those ports, or beside another run from a separate checkout, set:
 #   E2E_MW_PORT, E2E_MEILI_PORT  the two host ports, default 8080 and 7700
@@ -31,6 +36,9 @@ fi
 MEDIAWIKI_TEST_IMAGE=${MEDIAWIKI_TEST_IMAGE:-mediawiki:1.47}
 MEILI_IMAGE=${MEILISEARCH_TEST_IMAGE:-getmeili/meilisearch:v1.56}
 COMPOSER_IMAGE=${COMPOSER_TEST_IMAGE:-composer:2}
+# Baseline 2021, as browserslist resolves it, starts at Chrome and Edge 96, Firefox 95 and Safari
+# 15.2. Edge 96 runs the engine of Chrome 96, and no Selenium image runs Safari.
+BROWSER_IMAGES=${BROWSER_TEST_IMAGES-selenium/standalone-chrome:96.0 selenium/standalone-firefox:95.0 selenium/standalone-chrome:latest selenium/standalone-firefox:latest}
 
 FIXTURE_LANG=$1
 EXT_DIR=$(cd "$E2E_DIR/../.." && pwd)
@@ -40,6 +48,7 @@ E2E_NAME=${E2E_NAME:-e2e}
 NETWORK=$E2E_NAME-search
 MW=$E2E_NAME-mw
 MEILI=$E2E_NAME-meili
+BROWSER=$E2E_NAME-browser
 MW_PORT=${E2E_MW_PORT:-8080}
 MEILI_PORT=${E2E_MEILI_PORT:-7700}
 # Master key of the test container. The wiki gets the narrower key that create_wiki_key makes.
@@ -253,7 +262,7 @@ on_exit() {
   if ((status != 0 || ${#FAILED[@]} > 0)); then
     dump_logs
   fi
-  docker rm -f "$MW" "$MEILI" >/dev/null 2>&1 || true
+  docker rm -f "$BROWSER" "$MW" "$MEILI" >/dev/null 2>&1 || true
   docker network rm "$NETWORK" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
@@ -1143,6 +1152,185 @@ check_sync_jobs() {
   finish "sync jobs: search answers from Meilisearch and the jobs deleted the old indexes $((SECONDS - started)) s after the swap"
 }
 
+# --- Browsers --------------------------------------------------------------------------------
+
+# webdriver <method> <path> [JSON body]: calls the WebDriver server in the browser container and
+# prints the value of its answer. The server listens only inside the container.
+webdriver() {
+  local method=$1 path=$2 body=${3:-}
+  local args=(-sS --max-time 90 -X "$method" -H 'Content-Type: application/json')
+  if [[ -n $body ]]; then
+    args+=(--data-binary @-)
+  fi
+  docker exec -i "$BROWSER" curl "${args[@]}" "http://127.0.0.1:4444$path" <<<"$body" | jq -c '.value'
+}
+
+# session <method> <path> [JSON body]: the same, for a path of the open session.
+session() {
+  webdriver "$1" "/session/$SESSION$2" "${3:-}"
+}
+
+# script <function body> [argument...]: runs the code in the page with string arguments and
+# prints what it returns as JSON.
+script() {
+  local body=$1
+  shift
+  session POST /execute/sync "$(jq -nc --arg body "$body" '{script: $body, args: $ARGS.positional}' --args "$@")"
+}
+
+# element <CSS selector>: the WebDriver ID of the first element the selector matches.
+element() {
+  session POST /element "$(jq -nc --arg selector "$1" '{using: "css selector", value: $selector}')" |
+    jq -r 'to_entries[0].value'
+}
+
+browser_ready() {
+  [[ $(webdriver GET /status | jq -r '.ready') == true ]]
+}
+
+# The browser shares the network of the wiki's container, so the wiki must answer there on the
+# port of its $wgServer too, as it does on the host.
+listen_on_server_port() {
+  if [[ $MW_PORT == 80 ]]; then
+    return
+  fi
+  docker exec "$MW" sh -c "grep -qx 'Listen $MW_PORT' /etc/apache2/ports.conf || {
+    echo 'Listen $MW_PORT' >>/etc/apache2/ports.conf
+    sed -i 's/<VirtualHost \*:80>/<VirtualHost *:80 *:$MW_PORT>/' /etc/apache2/sites-enabled/000-default.conf
+    apache2ctl -k graceful 2>/dev/null
+  }"
+  wait_for 30 "Apache on port $MW_PORT" docker exec "$MW" curl -sf -o /dev/null "$BASE/"
+}
+
+# start_browser <image>: starts the browser, opens a session and sets BROWSER_NAME to the name
+# and version of the browser.
+start_browser() {
+  local name capabilities
+  docker run -d --name "$BROWSER" --network "container:$MW" --shm-size 2g "$1" >/dev/null
+  wait_for 180 "$1" browser_ready
+  name=$(webdriver GET /status | jq -c '{browserName: .nodes[0].slots[0].stereotype.browserName}')
+  capabilities=$(webdriver POST /session "{\"capabilities\": {\"alwaysMatch\": $name}}")
+  SESSION=$(jq -r '.sessionId // empty' <<<"$capabilities")
+  if [[ -z $SESSION ]]; then
+    die "$1" "no WebDriver session: $(jq -r '.message // .' <<<"$capabilities")"
+  fi
+  BROWSER_NAME=$(jq -r '.capabilities | "\(.browserName) \(.browserVersion)"' <<<"$capabilities")
+  session POST /window/rect '{"width": 1400, "height": 1000}' >/dev/null
+}
+
+stop_browser() {
+  session DELETE '' >/dev/null || true
+  docker rm -f "$BROWSER" >/dev/null 2>&1 || true
+}
+
+# open_page <URL>: loads the page and waits until the modules it asks for are ready. A problem
+# when the page runs without JavaScript, as in a browser MediaWiki does not support, or a module
+# fails to load.
+open_page() {
+  local result
+  session POST /url "$(jq -nc --arg url "$1" '{url: $url}')" >/dev/null
+  result=$(session POST /execute/async "$(jq -nc --arg body 'const done = arguments[0];
+    if (!window.mw || !window.RLPAGEMODULES) { done("the page runs without JavaScript"); return; }
+    mw.loader.using(RLPAGEMODULES).then(() => done(""), () => done("modules failed: " +
+      mw.loader.getModuleNames().filter((name) => mw.loader.getState(name) === "error").join(", ")));' \
+    '{script: $body, args: []}')")
+  if [[ $result != '""' ]]; then
+    problem "$1: $result"
+  fi
+}
+
+# search_url <name=value ...>: the URL of Special:Search with these parameters.
+search_url() {
+  jq -rn --arg base "$BASE/index.php" --arg title "$SPECIAL_SEARCH" \
+    '$base + "?" + ([["title", $title]] + ($ARGS.positional | map(split("=") | [.[0], (.[1:] | join("="))]))
+      | map("\(.[0])=\(.[1] | @uri)") | join("&"))' --args "$@"
+}
+
+# The skin's HTML already has the classes of the app's search box, so only the attribute that Vue
+# sets on the element it mounts into tells that the app took the box's place.
+search_app_ready() {
+  [[ $(script 'return document.activeElement.matches("[data-v-app] .cdx-typeahead-search input[name=search]");') == true ]]
+}
+
+# type_in_search_box <text> [enter]: focuses the search box, which loads the skin's search app,
+# and types the text into the app once it took the box's place, then presses Enter if asked to.
+type_in_search_box() {
+  session POST "/element/$(element '#searchInput')/click" '{}' >/dev/null
+  if ! poll 30 search_app_ready; then
+    problem "the search app did not take the search box's place"
+    return 1
+  fi
+  session POST "/element/$(session GET /element/active | jq -r 'to_entries[0].value')/value" \
+    "$(jq -nc --arg text "$1" --arg enter "${2:-}" '{text: ($text + if $enter == "" then "" else "\ue007" end)}')" >/dev/null
+}
+
+# first_suggestion: the title of the first suggestion under the search box.
+first_suggestion() {
+  script 'const label = document.querySelector(".cdx-typeahead-search .cdx-menu-item .cdx-menu-item__text__label");
+    return label ? label.textContent.trim() : "";' | jq -r .
+}
+
+suggests_first_in_browser() {
+  [[ $(first_suggestion) == "$1" ]]
+}
+
+page_name_is() {
+  [[ $(script 'return document.readyState === "complete" && window.mw ? mw.config.get("wgPageName") : "";' |
+    jq -r .) == "${1// /_}" ]]
+}
+
+# check_browser <image>: searches as a reader does, in the browser the image runs.
+check_browser() {
+  local item query first target page results
+  start_browser "$1"
+
+  open_page "$BASE/"
+  finish "browser $BROWSER_NAME: the main page runs JavaScript and loads its modules"
+
+  item=$(jq -c '.completion[0]' "$CASES")
+  query=$(field "$item" query)
+  first=$(field "$item" rest_first)
+  first=$(canonical "${first:-$(field "$item" first)}")
+  if type_in_search_box "$query" && ! poll 20 suggests_first_in_browser "$first"; then
+    problem "first suggestion '$(first_suggestion)', search box $(script 'const input = document.activeElement;
+      return {value: input.value, items: document.querySelectorAll(".cdx-typeahead-search .cdx-menu-item").length};')"
+  fi
+  finish "browser $BROWSER_NAME: typing '$query' in the search box suggests '$first' first"
+
+  item=$(jq -c 'first(.go[] | select(.target // "" | . != "" and (contains("#") | not)))' "$CASES")
+  query=$(field "$item" query)
+  target=$(canonical "$(field "$item" target)")
+  open_page "$BASE/"
+  if type_in_search_box "$query" enter && ! poll 20 page_name_is "$target"; then
+    problem "landed on $(script 'return location.href;')"
+  fi
+  finish "browser $BROWSER_NAME: Enter on '$query' opens '$target'"
+
+  item=$(jq -c .special_search.section "$CASES")
+  query=$(field "$item" query)
+  page=$(canonical "$(field "$item" page)")
+  open_page "$(search_url "search=$query" fulltext=1)"
+  results=$(script 'return [...document.querySelectorAll(".mw-search-result-heading a[title]")].map((link) =>
+    link.closest(".mw-search-result").querySelector(".searchmatch") ? link.title : link.title + " (no highlight)");')
+  if ! jq -e --arg page "$page" 'index($page) != null' <<<"$results" >/dev/null; then
+    problem "results $results"
+  fi
+  finish "browser $BROWSER_NAME: Special:Search for '$query' lists '$page' with highlights"
+
+  stop_browser
+}
+
+check_browsers() {
+  local image
+  if [[ -z $BROWSER_IMAGES ]]; then
+    return
+  fi
+  listen_on_server_port
+  for image in $BROWSER_IMAGES; do
+    check_browser "$image"
+  done
+}
+
 # --- Main ------------------------------------------------------------------------------------
 
 if ! command -v jq >/dev/null; then
@@ -1200,6 +1388,7 @@ mapfile -t GO_CASES < <(jq -c '.go[]' "$CASES")
 for item in "${GO_CASES[@]}"; do
   check_go "$item"
 done
+check_browsers
 
 group "MeiliSearch:EvaluateSearch"
 check_evaluate

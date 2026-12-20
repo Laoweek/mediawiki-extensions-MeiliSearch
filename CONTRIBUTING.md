@@ -70,7 +70,16 @@ with `MEDIAWIKI_TEST_IMAGE` (default `mediawiki:1.47`), `MEILISEARCH_TEST_IMAGE`
 extension's dependencies with `composer update` in your checkout, so it leaves `vendor/` and
 `composer.lock` behind, both ignored by git.
 
-CI runs the lint and the end-to-end test on MediaWiki 1.47 in both languages, plus one run
+The same run also searches the wiki in real browsers: Chrome 96 and Firefox 95, the oldest
+versions in Baseline 2021, and the newest Chrome and Firefox. Each browser opens the main page,
+types in the search box and checks the first suggestion, presses Enter, and opens a
+Special:Search result list. Every page must run MediaWiki's JavaScript and load its modules
+without errors. Pick the browsers with `BROWSER_TEST_IMAGES`, a space-separated list of Selenium
+standalone images, or set it to an empty value to skip them. Edge 96 runs the engine of Chrome
+96, and no Selenium image runs Safari, so Safari is not tested. The images of Chrome 96 and
+Firefox 95 exist only for x86-64, so on Apple silicon they run under emulation and take longer.
+
+CI runs the lint and the end-to-end test, browsers included, on MediaWiki 1.47 in both languages, plus one run
 against the newest Meilisearch release, on every pull request and weekly. The Security workflow checks `.github/` with zizmor and actionlint.
 
 ## Messages
