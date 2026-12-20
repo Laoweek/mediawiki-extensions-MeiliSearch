@@ -15,6 +15,7 @@ use MediaWiki\Extension\MeiliSearch\Misses\MissRecorder;
 use MediaWiki\Extension\MeiliSearch\Schema;
 use Wikimedia\Rdbms\IConnectionProvider;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
+use Wikimedia\Timestamp\TimestampFormat as TS;
 
 /**
  * Does whatever the indexes need, within a time and memory budget: starts a full build when there
@@ -50,16 +51,6 @@ class Syncer {
 	/** A build may fail this many pages, or 2% of them when that is more, and still be swapped in. */
 	private const MAX_FAILED_PAGES = 10;
 
-	private Client $client;
-	private IndexNames $indexNames;
-	private IndexState $indexState;
-	private Schema $schema;
-	private Indexer $indexer;
-	private IncomingLinks $incomingLinks;
-	private MissRecorder $missRecorder;
-	private IConnectionProvider $connectionProvider;
-	private Config $config;
-
 	/** @var callable(string):void */
 	private $output;
 	private bool $rebuild;
@@ -73,25 +64,16 @@ class Syncer {
 	private ?array $state;
 
 	public function __construct(
-		Client $client,
-		IndexNames $indexNames,
-		IndexState $indexState,
-		Schema $schema,
-		Indexer $indexer,
-		IncomingLinks $incomingLinks,
-		MissRecorder $missRecorder,
-		IConnectionProvider $connectionProvider,
-		Config $mainConfig
+		private readonly Client $client,
+		private readonly IndexNames $indexNames,
+		private readonly IndexState $indexState,
+		private readonly Schema $schema,
+		private readonly Indexer $indexer,
+		private readonly IncomingLinks $incomingLinks,
+		private readonly MissRecorder $missRecorder,
+		private readonly IConnectionProvider $connectionProvider,
+		private readonly Config $config
 	) {
-		$this->client = $client;
-		$this->indexNames = $indexNames;
-		$this->indexState = $indexState;
-		$this->schema = $schema;
-		$this->indexer = $indexer;
-		$this->incomingLinks = $incomingLinks;
-		$this->missRecorder = $missRecorder;
-		$this->connectionProvider = $connectionProvider;
-		$this->config = $mainConfig;
 	}
 
 	/**
@@ -504,7 +486,7 @@ class Syncer {
 			$current = [];
 			foreach ( $rows as $row ) {
 				$afterId = (int)$row->page_id;
-				$revisionTime = (int)ConvertibleTimestamp::convert( TS_UNIX, $row->rev_timestamp );
+				$revisionTime = (int)ConvertibleTimestamp::convert( TS::UNIX, $row->rev_timestamp );
 				if ( !isset( $touched[$afterId] ) ) {
 					$missing[] = $afterId;
 				} elseif ( $touched[$afterId] < $revisionTime ) {
@@ -769,7 +751,7 @@ class Syncer {
 			$state = $this->state ?? $this->indexState->get();
 			$state['lastError'] = $error;
 			$this->indexState->save( $state );
-		} catch ( Exception $e ) {
+		} catch ( Exception ) {
 			// Meilisearch is often the cause; the caller reports the error either way.
 		}
 	}

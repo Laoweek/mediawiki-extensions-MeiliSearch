@@ -8,7 +8,7 @@
 	"license-name": "MIT",
 	"type": "other",
 	"requires": {
-		"MediaWiki": ">= 1.43.0"
+		"MediaWiki": ">= 1.47.0"
 	},
 	"AutoloadNamespaces": {
 		"MediaWiki\\Extension\\MeiliSearch\\": "includes/",
@@ -77,8 +77,22 @@
 		"includes/ServiceWiring.php"
 	],
 	"JobClasses": {
-		"meiliSearchSync": "MediaWiki\\Extension\\MeiliSearch\\Job\\SyncJob",
-		"meiliSearchUpdate": "MediaWiki\\Extension\\MeiliSearch\\Job\\UpdateJob"
+		"meiliSearchSync": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Job\\SyncJob",
+			"needsPage": false,
+			"services": [
+				"MainConfig",
+				"MeiliSearch.Syncer",
+				"JobQueueGroup"
+			]
+		},
+		"meiliSearchUpdate": {
+			"class": "MediaWiki\\Extension\\MeiliSearch\\Job\\UpdateJob",
+			"needsPage": false,
+			"services": [
+				"MeiliSearch.Indexer"
+			]
+		}
 	},
 	"HookHandlers": {
 		"index": {

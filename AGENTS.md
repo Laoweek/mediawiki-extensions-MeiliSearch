@@ -1,6 +1,6 @@
 # MeiliSearch
 
-A MediaWiki 1.43+ extension that replaces the built-in search with Meilisearch: search-box
+A MediaWiki 1.47 extension that replaces the built-in search with Meilisearch: search-box
 suggestions, Enter, Special:Search and the search APIs, with indexing on edits, a
 `MeiliSearch:Sync` that runs from cron or the job queue and builds and swaps indexes, a status page
 and a fallback to the database search.
@@ -25,8 +25,8 @@ and a fallback to the database search.
 ## Done means green
 
 Needs Docker, curl, jq and bash 4.4 or later (on macOS, Homebrew's bash). To run beside an e2e
-run from another checkout, set `E2E_NAME`, `E2E_MW_PORT` and `E2E_MEILI_PORT`, and set `MEDIAWIKI_TEST_IMAGE`, such
-as `mediawiki:1.46`, to test another MediaWiki release.
+run from another checkout, set `E2E_NAME`, `E2E_MW_PORT` and `E2E_MEILI_PORT`, and set
+`MEDIAWIKI_TEST_IMAGE` to test another MediaWiki release.
 
 | You changed | Run | Pass |
 | --- | --- | --- |

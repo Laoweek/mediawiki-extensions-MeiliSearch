@@ -54,8 +54,8 @@ pull request is merged.
 | anything | `scripts/lint.sh` | ends `all lint checks passed` |
 | PHP, `extension.json`, `i18n/`, fixtures | `tests/e2e/run.sh en` and `tests/e2e/run.sh zh` | each ends `Summary (<language>): N passed, 0 failed` |
 
-`scripts/lint.sh` checks PHP syntax on PHP 8.1, `composer.json`, `extension.json` against the
-MediaWiki 1.43 schema, the MediaWiki coding standard (phpcs), that every message is documented in
+`scripts/lint.sh` checks PHP syntax on PHP 8.3, `composer.json`, `extension.json` against the
+MediaWiki 1.47 schema, the MediaWiki coding standard (phpcs), that every message is documented in
 `qqq.json`, and `scripts/lint.sh` and `tests/e2e/run.sh` with shellcheck.
 
 `tests/e2e/run.sh` installs a throwaway MediaWiki with SQLite and a throwaway Meilisearch,
@@ -64,15 +64,23 @@ live edits, deletions, recorded misses and the fallback while Meilisearch is sto
 `127.0.0.1:8080` and `127.0.0.1:7700`. When something else uses those ports, pick others with
 `E2E_MW_PORT` and `E2E_MEILI_PORT`, and to run beside another run from a separate checkout, also
 give its containers another name prefix with `E2E_NAME` (default `e2e`). Pick the images
-with `MEDIAWIKI_TEST_IMAGE` (default `mediawiki:1.43`), `MEILISEARCH_TEST_IMAGE` (default
+with `MEDIAWIKI_TEST_IMAGE` (default `mediawiki:1.47`), `MEILISEARCH_TEST_IMAGE` (default
 `getmeili/meilisearch:v1.56`) and `COMPOSER_TEST_IMAGE` (default `composer:2`), for example
-`MEDIAWIKI_TEST_IMAGE=mediawiki:1.46 tests/e2e/run.sh zh`. The run installs the extension's
-dependencies with `composer update` in your checkout, so it leaves `vendor/` and `composer.lock`
-behind, both ignored by git.
+`MEILISEARCH_TEST_IMAGE=getmeili/meilisearch:v1 tests/e2e/run.sh zh`. The run installs the
+extension's dependencies with `composer update` in your checkout, so it leaves `vendor/` and
+`composer.lock` behind, both ignored by git.
 
-CI runs the lint and the end-to-end test for every supported MediaWiki release in both
-languages, plus one run against the newest Meilisearch release, on every pull request and
-weekly. The Security workflow checks `.github/` with zizmor and actionlint.
+The same run also searches the wiki in real browsers: Chrome 96 and Firefox 95, the oldest
+versions in Baseline 2021, and the newest Chrome and Firefox. Each browser opens the main page,
+types in the search box and checks the first suggestion, presses Enter, and opens a
+Special:Search result list. Every page must run MediaWiki's JavaScript and load its modules
+without errors. Pick the browsers with `BROWSER_TEST_IMAGES`, a space-separated list of Selenium
+standalone images, or set it to an empty value to skip them. Edge 96 runs the engine of Chrome
+96, and no Selenium image runs Safari, so Safari is not tested. The images of Chrome 96 and
+Firefox 95 exist only for x86-64, so on Apple silicon they run under emulation and take longer.
+
+CI runs the lint and the end-to-end test, browsers included, on MediaWiki 1.47 in both languages, plus one run
+against the newest Meilisearch release, on every pull request and weekly. The Security workflow checks `.github/` with zizmor and actionlint.
 
 ## Messages
 

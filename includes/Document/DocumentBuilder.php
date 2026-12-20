@@ -7,19 +7,20 @@ use MediaWiki\Content\WikitextContentHandler;
 use MediaWiki\Content\WikiTextStructure;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
 use MediaWiki\Extension\MeiliSearch\Search\StemmedNames;
+use MediaWiki\FileRepo\RepoGroup;
 use MediaWiki\Page\WikiPageFactory;
 use MediaWiki\Parser\ParserOutput;
 use MediaWiki\Parser\ParserOutputLinkTypes;
 use MediaWiki\Parser\Sanitizer;
+use MediaWiki\Search\SearchEngine;
+use MediaWiki\Search\SearchEngineFactory;
 use MediaWiki\Title\Title;
 use Psr\Log\LoggerInterface;
-use RepoGroup;
-use SearchEngine;
-use SearchEngineFactory;
 use stdClass;
 use Throwable;
 use Wikimedia\Rdbms\IReadableDatabase;
 use Wikimedia\Timestamp\ConvertibleTimestamp;
+use Wikimedia\Timestamp\TimestampFormat as TS;
 
 /**
  * Builds the pages index document and the sections index documents of pages.
@@ -32,32 +33,18 @@ class DocumentBuilder {
 	private const FILE_TEXT_LIMIT = 50000;
 	private const NAME_FIELDS = [ 'name_variants', 'name_chars', 'name_latin', 'name_initials' ];
 
-	private Config $config;
-	private LanguageProfile $languageProfile;
-	private WikiPageFactory $wikiPageFactory;
-	private RepoGroup $repoGroup;
-	private SearchEngineFactory $searchEngineFactory;
-	private IncomingLinks $incomingLinks;
-	private LoggerInterface $logger;
 	private ?TextExtractor $textExtractor = null;
 	private ?SearchEngine $searchEngine = null;
 
 	public function __construct(
-		Config $mainConfig,
-		LanguageProfile $languageProfile,
-		WikiPageFactory $wikiPageFactory,
-		RepoGroup $repoGroup,
-		SearchEngineFactory $searchEngineFactory,
-		IncomingLinks $incomingLinks,
-		LoggerInterface $logger
+		private readonly Config $config,
+		private readonly LanguageProfile $languageProfile,
+		private readonly WikiPageFactory $wikiPageFactory,
+		private readonly RepoGroup $repoGroup,
+		private readonly SearchEngineFactory $searchEngineFactory,
+		private readonly IncomingLinks $incomingLinks,
+		private readonly LoggerInterface $logger
 	) {
-		$this->config = $mainConfig;
-		$this->languageProfile = $languageProfile;
-		$this->wikiPageFactory = $wikiPageFactory;
-		$this->repoGroup = $repoGroup;
-		$this->searchEngineFactory = $searchEngineFactory;
-		$this->incomingLinks = $incomingLinks;
-		$this->logger = $logger;
 	}
 
 	/**
@@ -160,8 +147,8 @@ class DocumentBuilder {
 			'rank' => $this->rank( $categories, $output ),
 			'links' => $links,
 			'popularity' => IncomingLinks::popularity( $links ),
-			'touched' => (int)ConvertibleTimestamp::convert( TS_UNIX, $row->rev_timestamp ),
-			'created' => (int)ConvertibleTimestamp::convert( TS_UNIX, $created ),
+			'touched' => (int)ConvertibleTimestamp::convert( TS::UNIX, $row->rev_timestamp ),
+			'created' => (int)ConvertibleTimestamp::convert( TS::UNIX, $created ),
 			'bytes' => (int)$row->page_len,
 			'words' => $this->languageProfile->wordCount( $extracted->text ),
 			'language' => $title->getPageLanguage()->getCode(),
@@ -265,11 +252,7 @@ class DocumentBuilder {
 	 * @return string|null Plain text of the display title without namespace, null when it is the title
 	 */
 	private function displayTitle( ParserOutput $output, Title $title ): ?string {
-		$html = $output->getDisplayTitle();
-		if ( $html === false ) {
-			return null;
-		}
-		$text = trim( Sanitizer::stripAllTags( $html ) );
+		$text = trim( Sanitizer::stripAllTags( $output->getTitleText() ) );
 		$namespacePrefix = strtr( $title->getNsText(), '_', ' ' ) . ':';
 		if ( $title->getNamespace() !== NS_MAIN && str_starts_with( $text, $namespacePrefix ) ) {
 			$text = trim( substr( $text, strlen( $namespacePrefix ) ) );
@@ -278,11 +261,9 @@ class DocumentBuilder {
 	}
 
 	/**
-	 * @param ParserOutput $output
-	 * @param string|ParserOutputLinkTypes $linkType A string constant in MediaWiki 1.43, an enum case later
 	 * @return string[] Titles with namespace, the form the hastemplate: and linksto: filters use
 	 */
-	private function linkedTitles( ParserOutput $output, $linkType ): array {
+	private function linkedTitles( ParserOutput $output, ParserOutputLinkTypes $linkType ): array {
 		$titles = [];
 		foreach ( $output->getLinkList( $linkType ) as $link ) {
 			$titles[] = Title::newFromLinkTarget( $link['link'] )->getPrefixedText();

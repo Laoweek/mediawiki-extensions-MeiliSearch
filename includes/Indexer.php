@@ -2,11 +2,11 @@
 
 namespace MediaWiki\Extension\MeiliSearch;
 
-use JobQueueGroup;
 use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Extension\MeiliSearch\Document\DocumentBuilder;
 use MediaWiki\Extension\MeiliSearch\Document\IncomingLinks;
 use MediaWiki\Extension\MeiliSearch\Job\UpdateJob;
+use MediaWiki\JobQueue\JobQueueGroup;
 use MediaWiki\Page\PageReference;
 use MediaWiki\Parser\ParserOutput;
 use Psr\Log\LoggerInterface;
@@ -17,30 +17,15 @@ use Wikimedia\Rdbms\IConnectionProvider;
  * Writes page documents to the indexes: live updates after edits, and batches for Sync.
  */
 class Indexer {
-	private Client $client;
-	private IndexState $indexState;
-	private DocumentBuilder $documentBuilder;
-	private IncomingLinks $incomingLinks;
-	private IConnectionProvider $connectionProvider;
-	private JobQueueGroup $jobQueueGroup;
-	private LoggerInterface $logger;
-
 	public function __construct(
-		Client $client,
-		IndexState $indexState,
-		DocumentBuilder $documentBuilder,
-		IncomingLinks $incomingLinks,
-		IConnectionProvider $connectionProvider,
-		JobQueueGroup $jobQueueGroup,
-		LoggerInterface $logger
+		private readonly Client $client,
+		private readonly IndexState $indexState,
+		private readonly DocumentBuilder $documentBuilder,
+		private readonly IncomingLinks $incomingLinks,
+		private readonly IConnectionProvider $connectionProvider,
+		private readonly JobQueueGroup $jobQueueGroup,
+		private readonly LoggerInterface $logger
 	) {
-		$this->client = $client;
-		$this->indexState = $indexState;
-		$this->documentBuilder = $documentBuilder;
-		$this->incomingLinks = $incomingLinks;
-		$this->connectionProvider = $connectionProvider;
-		$this->jobQueueGroup = $jobQueueGroup;
-		$this->logger = $logger;
 	}
 
 	/**
@@ -206,7 +191,7 @@ class Indexer {
 
 	/**
 	 * @param int $pageId
-	 * @param callable(): int[] $write Returns the pages it could not index
+	 * @param callable $write Returns the IDs of the pages it could not index
 	 */
 	private function runOrQueue( int $pageId, callable $write ): void {
 		try {

@@ -2,12 +2,11 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Hooks;
 
+use MediaWiki\Deferred\Hook\LinksUpdateCompleteHook;
 use MediaWiki\Deferred\LinksUpdate\LinksTable;
 use MediaWiki\Extension\MeiliSearch\Indexer;
 use MediaWiki\Extension\MeiliSearch\Sync\SyncTrigger;
-use MediaWiki\Hook\LinksUpdateCompleteHook;
 use MediaWiki\Hook\PageMoveCompleteHook;
-use MediaWiki\Hook\UploadCompleteHook;
 use MediaWiki\Linker\LinkTarget;
 use MediaWiki\Page\Hook\PageDeleteCompleteHook;
 use MediaWiki\Page\RedirectLookup;
@@ -15,6 +14,7 @@ use MediaWiki\Revision\RevisionLookup;
 use MediaWiki\Revision\SlotRecord;
 use MediaWiki\Storage\Hook\PageSaveCompleteHook;
 use MediaWiki\Title\Title;
+use MediaWiki\Upload\Hook\UploadCompleteHook;
 
 /**
  * Keeps the indexes current. LinksUpdate runs after every edit and again for each page
@@ -31,21 +31,12 @@ class IndexHooks implements
 	PageSaveCompleteHook,
 	UploadCompleteHook
 {
-	private Indexer $indexer;
-	private RedirectLookup $redirectLookup;
-	private RevisionLookup $revisionLookup;
-	private SyncTrigger $syncTrigger;
-
 	public function __construct(
-		Indexer $indexer,
-		RedirectLookup $redirectLookup,
-		RevisionLookup $revisionLookup,
-		SyncTrigger $syncTrigger
+		private readonly Indexer $indexer,
+		private readonly RedirectLookup $redirectLookup,
+		private readonly RevisionLookup $revisionLookup,
+		private readonly SyncTrigger $syncTrigger
 	) {
-		$this->indexer = $indexer;
-		$this->redirectLookup = $redirectLookup;
-		$this->revisionLookup = $revisionLookup;
-		$this->syncTrigger = $syncTrigger;
 	}
 
 	public function onLinksUpdateComplete( $linksUpdate, $ticket ) {

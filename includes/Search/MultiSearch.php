@@ -13,10 +13,9 @@ use MediaWiki\Extension\MeiliSearch\MeiliSearchException;
  * queries must still answer.
  */
 final class MultiSearch {
-	private Client $client;
-
-	public function __construct( Client $client ) {
-		$this->client = $client;
+	public function __construct(
+		private readonly Client $client
+	) {
 	}
 
 	/**

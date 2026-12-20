@@ -6,7 +6,7 @@ use IntlBreakIterator;
 use MediaWiki\HookContainer\HookContainer;
 use MediaWiki\Language\ILanguageConverter;
 use MediaWiki\Language\Language;
-use MediaWiki\Languages\LanguageConverterFactory;
+use MediaWiki\Language\LanguageConverterFactory;
 use Normalizer;
 use Overtrue\Pinyin\Pinyin;
 use Transliterator;
@@ -41,33 +41,25 @@ class LanguageProfile {
 	/** MediaWiki base language codes that the Snowball stemmers know by another code. */
 	private const STEMMER_CODES = [ 'nb' => 'no', 'nn' => 'no' ];
 
-	private Language $contentLanguage;
-	/** The content language, or its parent when only the parent converts between variants (zh-cn to zh) */
-	private Language $variantLanguage;
-	private LanguageConverterFactory $converterFactory;
-	private HookContainer $hookContainer;
 	private ?ILanguageConverter $converter = null;
 	private static ?Transliterator $latinAscii = null;
-	private ?Stemmer $stemmer;
+	private readonly ?Stemmer $stemmer;
 
 	/**
 	 * @param Language $contentLanguage
-	 * @param Language $variantLanguage
+	 * @param Language $variantLanguage The content language, or its parent when only the parent
+	 *  converts between variants (zh-cn to zh)
 	 * @param LanguageConverterFactory $converterFactory
 	 * @param HookContainer $hookContainer
 	 * @param bool $stemming Whether page names get stems ($wgMeiliSearchStemming)
 	 */
 	public function __construct(
-		Language $contentLanguage,
-		Language $variantLanguage,
-		LanguageConverterFactory $converterFactory,
-		HookContainer $hookContainer,
+		private readonly Language $contentLanguage,
+		private readonly Language $variantLanguage,
+		private readonly LanguageConverterFactory $converterFactory,
+		private readonly HookContainer $hookContainer,
 		bool $stemming
 	) {
-		$this->contentLanguage = $contentLanguage;
-		$this->variantLanguage = $variantLanguage;
-		$this->converterFactory = $converterFactory;
-		$this->hookContainer = $hookContainer;
 		$this->stemmer = $stemming ? $this->stemmerFor( $contentLanguage->getCode() ) : null;
 	}
 

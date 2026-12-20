@@ -20,7 +20,7 @@ class Client {
 	private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES |
 		JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR;
 
-	private HttpClient $http;
+	private readonly HttpClient $http;
 
 	public function __construct( string $url, ?string $apiKey ) {
 		$headers = [ 'Content-Type' => 'application/json' ];

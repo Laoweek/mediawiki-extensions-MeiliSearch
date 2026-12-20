@@ -2,20 +2,20 @@
 # The check functions run through check(), which shellcheck cannot follow.
 # shellcheck disable=SC2329
 # Static checks of the extension, run by .github/workflows/ci.yml and before every pull request:
-# PHP syntax on the oldest supported PHP, composer.json, extension.json against MediaWiki's schema,
+# PHP syntax on the oldest PHP that MediaWiki 1.47 supports, composer.json, extension.json against MediaWiki's schema,
 # MediaWiki coding style (phpcs), message documentation and the shell scripts. Needs Docker, curl
 # and jq. Prints one line per check and ends with "all lint checks passed".
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-# MediaWiki 1.43, the oldest supported release, needs PHP 8.1.
-PHP_IMAGE=php:8.1-cli
+# MediaWiki 1.47 needs PHP 8.3.
+PHP_IMAGE=php:8.3-cli
 COMPOSER_IMAGE=composer:2
 SHELLCHECK_IMAGE=koalaman/shellcheck:stable
 CODESNIFFER_VERSION=52.0.1
 JSON_SCHEMA_VERSION=6.14.0
-# The schema of the oldest supported release, which accepts only what that release understands.
-REGISTRATION_SCHEMA=https://raw.githubusercontent.com/wikimedia/mediawiki/REL1_43/docs/extension.schema.v2.json
+# The schema of the supported release, which accepts only what that release understands.
+REGISTRATION_SCHEMA=https://raw.githubusercontent.com/wikimedia/mediawiki/REL1_47/docs/extension.schema.v2.json
 
 status=0
 check() {
@@ -90,9 +90,9 @@ shell_scripts() {
 	docker run --rm -v "$ROOT:/mnt:ro" -w /mnt "$SHELLCHECK_IMAGE" scripts/lint.sh tests/e2e/run.sh
 }
 
-check "php -l (PHP 8.1)" php_syntax
+check "php -l (PHP 8.3)" php_syntax
 check "composer validate" composer_validate
-check "extension.json (MediaWiki 1.43 schema)" registration
+check "extension.json (MediaWiki 1.47 schema)" registration
 check "phpcs (MediaWiki standard)" codesniffer
 check "message documentation" messages
 check "shellcheck" shell_scripts

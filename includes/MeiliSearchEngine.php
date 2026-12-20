@@ -2,7 +2,6 @@
 
 namespace MediaWiki\Extension\MeiliSearch;
 
-use MediaWiki\Cache\LinkBatchFactory;
 use MediaWiki\Config\Config;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\MeiliSearch\Language\LanguageProfile;
@@ -21,15 +20,16 @@ use MediaWiki\Extension\MeiliSearch\Sync\SyncTrigger;
 use MediaWiki\Language\Language;
 use MediaWiki\Logger\LoggerFactory;
 use MediaWiki\MediaWikiServices;
+use MediaWiki\Page\LinkBatchFactory;
+use MediaWiki\Search\PaginatingSearchEngine;
+use MediaWiki\Search\SearchDatabase;
+use MediaWiki\Search\SearchEngine;
+use MediaWiki\Search\SearchEngineFactory;
+use MediaWiki\Search\SearchSuggestion;
+use MediaWiki\Search\SearchSuggestionSet;
 use MediaWiki\Status\Status;
 use MediaWiki\Title\Title;
-use PaginatingSearchEngine;
 use Psr\Log\LoggerInterface;
-use SearchDatabase;
-use SearchEngine;
-use SearchEngineFactory;
-use SearchSuggestion;
-use SearchSuggestionSet;
 use Wikimedia\ObjectFactory\ObjectFactory;
 
 /**
@@ -41,10 +41,10 @@ use Wikimedia\ObjectFactory\ObjectFactory;
  * SearchUpdate, which this class forwards to it.
  */
 class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
-	/** Sort name => [ document field, descending ] */
 	/** Results whose matched words may correct a misspelled query. */
 	private const CORRECTION_HITS = 3;
 
+	/** Sort name => [ document field, descending ] */
 	private const SORTS = [
 		'last_edit_desc' => [ 'touched', true ],
 		'last_edit_asc' => [ 'touched', false ],
@@ -52,17 +52,17 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 		'create_timestamp_asc' => [ 'created', false ],
 	];
 
-	private Client $client;
-	private IndexNames $indexNames;
-	private IndexState $indexState;
-	private LanguageProfile $languageProfile;
-	private Breaker $breaker;
-	private SyncTrigger $syncTrigger;
-	private Schema $schema;
-	private Config $config;
-	private Language $contentLanguage;
-	private LinkBatchFactory $linkBatchFactory;
-	private LoggerInterface $logger;
+	private readonly Client $client;
+	private readonly IndexNames $indexNames;
+	private readonly IndexState $indexState;
+	private readonly LanguageProfile $languageProfile;
+	private readonly Breaker $breaker;
+	private readonly SyncTrigger $syncTrigger;
+	private readonly Schema $schema;
+	private readonly Config $config;
+	private readonly Language $contentLanguage;
+	private readonly LinkBatchFactory $linkBatchFactory;
+	private readonly LoggerInterface $logger;
 	private ?SearchEngine $databaseEngine = null;
 	/** @var array<string,true> */
 	private array $loggedFallbacks = [];
@@ -240,7 +240,7 @@ class MeiliSearchEngine extends SearchEngine implements PaginatingSearchEngine {
 	}
 
 	/**
-	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool}
+	 * @return array{hits: array[], snippets: array<int,array>, total: int, approximate: bool, typos: int}
 	 * @throws MeiliSearchException
 	 */
 	private function find( FullTextSearcher $searcher, ParsedQuery $parsed, array $filters ): array {

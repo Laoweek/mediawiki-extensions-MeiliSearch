@@ -2,12 +2,12 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Maintenance;
 
-use ISearchResultSet;
 use MediaWiki\Extension\MeiliSearch\MeiliSearchEngine;
 use MediaWiki\Extension\MeiliSearch\Search\Backend;
 use MediaWiki\Maintenance\Maintenance;
+use MediaWiki\Search\ISearchResultSet;
+use MediaWiki\Search\SearchEngine;
 use MediaWiki\Title\Title;
-use SearchEngine;
 use StatusValue;
 
 // @codeCoverageIgnoreStart

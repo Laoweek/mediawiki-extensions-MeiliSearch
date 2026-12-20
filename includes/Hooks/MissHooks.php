@@ -2,11 +2,11 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Hooks;
 
-use ISearchResultSet;
 use MediaWiki\Context\RequestContext;
 use MediaWiki\Extension\MeiliSearch\Misses\MissRecorder;
-use MediaWiki\Hook\SpecialSearchNogomatchHook;
-use MediaWiki\Hook\SpecialSearchResultsHook;
+use MediaWiki\Search\ISearchResultSet;
+use MediaWiki\Specials\Hook\SpecialSearchNogomatchHook;
+use MediaWiki\Specials\Hook\SpecialSearchResultsHook;
 
 /**
  * Records readers' searches on Special:Search that found nothing.

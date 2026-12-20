@@ -21,12 +21,10 @@ class Breaker {
 	private const TIMEOUTS_TO_OPEN = 3;
 	private const TIMEOUT_WINDOW = 30;
 
-	private BagOStuff $cache;
-	private IndexNames $indexNames;
-
-	public function __construct( BagOStuff $localServerCache, IndexNames $indexNames ) {
-		$this->cache = $localServerCache;
-		$this->indexNames = $indexNames;
+	public function __construct(
+		private readonly BagOStuff $cache,
+		private readonly IndexNames $indexNames
+	) {
 	}
 
 	public function isOpen(): bool {

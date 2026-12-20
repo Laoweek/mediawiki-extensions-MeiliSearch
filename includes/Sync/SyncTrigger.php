@@ -2,13 +2,13 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Sync;
 
-use JobQueueGroup;
 use MediaWiki\Config\Config;
 use MediaWiki\Deferred\DeferredUpdates;
 use MediaWiki\Extension\MeiliSearch\IndexNames;
 use MediaWiki\Extension\MeiliSearch\IndexState;
 use MediaWiki\Extension\MeiliSearch\Job\SyncJob;
 use MediaWiki\Extension\MeiliSearch\Schema;
+use MediaWiki\JobQueue\JobQueueGroup;
 use Psr\Log\LoggerInterface;
 use Throwable;
 use Wikimedia\ObjectCache\BagOStuff;
@@ -29,32 +29,18 @@ class SyncTrigger {
 	/** After a Sync error, each server queues a job at most this often */
 	private const RETRY_INTERVAL = 300;
 
-	private Config $config;
-	private IndexState $indexState;
-	private Schema $schema;
-	private IndexNames $indexNames;
-	private JobQueueGroup $jobQueueGroup;
-	private BagOStuff $cache;
-	private LoggerInterface $logger;
 	/** Without APCu, as in maintenance scripts, the server cache keeps nothing, so this throttles */
 	private float $nextCheck = 0.0;
 
 	public function __construct(
-		Config $mainConfig,
-		IndexState $indexState,
-		Schema $schema,
-		IndexNames $indexNames,
-		JobQueueGroup $jobQueueGroup,
-		BagOStuff $localServerCache,
-		LoggerInterface $logger
+		private readonly Config $config,
+		private readonly IndexState $indexState,
+		private readonly Schema $schema,
+		private readonly IndexNames $indexNames,
+		private readonly JobQueueGroup $jobQueueGroup,
+		private readonly BagOStuff $cache,
+		private readonly LoggerInterface $logger
 	) {
-		$this->config = $mainConfig;
-		$this->indexState = $indexState;
-		$this->schema = $schema;
-		$this->indexNames = $indexNames;
-		$this->jobQueueGroup = $jobQueueGroup;
-		$this->cache = $localServerCache;
-		$this->logger = $logger;
 	}
 
 	public function queueIfDue(): void {

@@ -2,16 +2,14 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Search;
 
-use HtmlArmor;
-use SearchResultSet as CoreSearchResultSet;
+use MediaWiki\Search\SearchResultSet as CoreSearchResultSet;
+use Wikimedia\HtmlArmor\HtmlArmor;
 
 /**
  * Full text results with Meilisearch's total, and the "Did you mean" suggestion or the
  * rewritten query when the original query found nothing.
  */
 class SearchResultSet extends CoreSearchResultSet {
-	private int $totalHits;
-	private bool $approximateTotal;
 	private ?string $suggestion = null;
 	private ?string $rewrittenQuery = null;
 
@@ -23,12 +21,14 @@ class SearchResultSet extends CoreSearchResultSet {
 	 * @param bool $approximateTotal Whether the total is Meilisearch's estimate
 	 */
 	public function __construct(
-		array $results, int $totalHits, bool $hasMoreResults, bool $containedSyntax, bool $approximateTotal
+		array $results,
+		private readonly int $totalHits,
+		bool $hasMoreResults,
+		bool $containedSyntax,
+		private readonly bool $approximateTotal
 	) {
 		parent::__construct( $containedSyntax, $hasMoreResults );
 		$this->results = $results;
-		$this->totalHits = $totalHits;
-		$this->approximateTotal = $approximateTotal;
 		foreach ( $results as $result ) {
 			$this->augmentResult( $result );
 		}
@@ -38,9 +38,6 @@ class SearchResultSet extends CoreSearchResultSet {
 		return $this->totalHits;
 	}
 
-	/**
-	 * Read by MediaWiki 1.44 and later.
-	 */
 	public function isApproximateTotalHits(): bool {
 		return $this->approximateTotal;
 	}

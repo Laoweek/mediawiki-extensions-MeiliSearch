@@ -2,17 +2,18 @@
 
 namespace MediaWiki\Extension\MeiliSearch\Search;
 
+use MediaWiki\Search\SearchResult as CoreSearchResult;
 use MediaWiki\Title\Title;
-use SearchResult as CoreSearchResult;
+use Wikimedia\Timestamp\ConvertibleTimestamp;
+use Wikimedia\Timestamp\TimestampFormat as TS;
 
 /**
  * One full text hit. Every getter is answered from the Meilisearch hit and its snippet
- * section, so showing a result loads no revision and no page text. It implements every
- * getter itself because MediaWiki 1.47 turned the core class into an abstract one.
+ * section, so showing a result loads no revision and no page text. The core class is abstract,
+ * so this one implements every getter.
  */
 class SearchResult extends CoreSearchResult {
-	private Title $title;
-	private int $pageId;
+	private readonly int $pageId;
 	private string $titleSnippet = '';
 	private ?Title $redirectTitle = null;
 	private string $redirectSnippet = '';
@@ -20,17 +21,16 @@ class SearchResult extends CoreSearchResult {
 	private string $sectionSnippet = '';
 	private string $textSnippet = '';
 	private string $categorySnippet = '';
-	private string $timestamp;
-	private int $byteSize;
-	private int $wordCount;
+	private readonly string $timestamp;
+	private readonly int $byteSize;
+	private readonly int $wordCount;
 
 	/**
 	 * @param Title $title The page
 	 * @param array $hit Pages index hit with `_formatted`
 	 * @param array|null $section Snippet section from FullTextSearcher, or null
 	 */
-	public function __construct( Title $title, array $hit, ?array $section ) {
-		$this->title = $title;
+	public function __construct( private readonly Title $title, array $hit, ?array $section ) {
 		$this->pageId = (int)$hit['id'];
 		$formatted = $hit['_formatted'] ?? [];
 
@@ -61,7 +61,9 @@ class SearchResult extends CoreSearchResult {
 			}
 		}
 
-		$this->timestamp = isset( $hit['touched'] ) ? wfTimestamp( TS_MW, (int)$hit['touched'] ) : '';
+		$this->timestamp = isset( $hit['touched'] )
+			? ConvertibleTimestamp::convert( TS::MW, (int)$hit['touched'] )
+			: '';
 		$this->byteSize = (int)( $hit['bytes'] ?? 0 );
 		$this->wordCount = (int)( $hit['words'] ?? 0 );
 	}

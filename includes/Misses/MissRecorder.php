@@ -52,7 +52,7 @@ class MissRecorder {
 		'faceting' => [ 'maxValuesPerFacet' => 1000, 'sortFacetValuesBy' => [ '*' => 'count' ] ],
 	];
 
-	private LoggerInterface $logger;
+	private readonly LoggerInterface $logger;
 
 	/** @var array<string,array> Misses of this request by key, written after the response is sent */
 	private array $pending = [];

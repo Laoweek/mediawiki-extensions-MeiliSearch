@@ -35,14 +35,11 @@ class IndexState {
 		'failedSchema' => null,
 	];
 
-	private Client $client;
-	private IndexNames $indexNames;
-	private BagOStuff $cache;
-
-	public function __construct( Client $client, IndexNames $indexNames, BagOStuff $localServerCache ) {
-		$this->client = $client;
-		$this->indexNames = $indexNames;
-		$this->cache = $localServerCache;
+	public function __construct(
+		private readonly Client $client,
+		private readonly IndexNames $indexNames,
+		private readonly BagOStuff $cache
+	) {
 	}
 
 	/**

@@ -37,14 +37,11 @@ class Schema {
 		'filter' => [ 'equality' => true, 'comparison' => false ],
 	];
 
-	private Config $config;
-	private LanguageProfile $languageProfile;
-	private HookContainer $hookContainer;
-
-	public function __construct( Config $mainConfig, LanguageProfile $languageProfile, HookContainer $hookContainer ) {
-		$this->config = $mainConfig;
-		$this->languageProfile = $languageProfile;
-		$this->hookContainer = $hookContainer;
+	public function __construct(
+		private readonly Config $config,
+		private readonly LanguageProfile $languageProfile,
+		private readonly HookContainer $hookContainer
+	) {
 	}
 
 	public function pageSettings(): array {

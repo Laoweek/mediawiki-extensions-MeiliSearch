@@ -47,24 +47,21 @@ class TextExtractor {
 	private const MARKER_PATTERN = '/\s*\x{E000}meilisearch-section-(\d+)\x{E000}\s*/u';
 
 	/** @var string[] */
-	private array $excludedQueries;
+	private readonly array $excludedQueries;
 	/** @var string[] */
-	private array $auxiliaryQueries;
-	/** @var string[] */
-	private array $ignoredHeadings;
+	private readonly array $auxiliaryQueries;
 
 	/**
 	 * @param string[] $extraExcludedSelectors Simple selectors: tag, .class, #id, combinations
 	 *  like div.navbox, and descendants separated by spaces
 	 * @param string[] $ignoredHeadings Headings left out of the heading field
 	 */
-	public function __construct( array $extraExcludedSelectors, array $ignoredHeadings ) {
+	public function __construct( array $extraExcludedSelectors, private readonly array $ignoredHeadings ) {
 		$this->excludedQueries = array_map(
 			[ self::class, 'toXPath' ],
 			array_merge( self::EXCLUDED_SELECTORS, $extraExcludedSelectors )
 		);
 		$this->auxiliaryQueries = array_map( [ self::class, 'toXPath' ], self::AUXILIARY_SELECTORS );
-		$this->ignoredHeadings = $ignoredHeadings;
 	}
 
 	public function extract( string $html, ?TOCData $tocData ): ExtractedText {
@@ -233,7 +230,9 @@ class TextExtractor {
 	 * @throws InvalidArgumentException Naming the first selector with syntax this class does not support
 	 */
 	public static function checkSelectors( array $selectors ): void {
-		array_map( [ self::class, 'toXPath' ], $selectors );
+		foreach ( $selectors as $selector ) {
+			self::toXPath( $selector );
+		}
 	}
 
 	/**

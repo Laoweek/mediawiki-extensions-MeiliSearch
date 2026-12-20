@@ -3,11 +3,12 @@
 namespace MediaWiki\Extension\MeiliSearch\Job;
 
 use Exception;
-use GenericParameterJob;
-use Job;
+use MediaWiki\Config\Config;
 use MediaWiki\Extension\MeiliSearch\Sync\Syncer;
+use MediaWiki\JobQueue\Job;
+use MediaWiki\JobQueue\JobQueueGroup;
+use MediaWiki\JobQueue\JobSpecification;
 use MediaWiki\Logger\LoggerFactory;
-use MediaWiki\MediaWikiServices;
 
 /**
  * Runs one short slice of Sync, so a wiki needs no cron entry for it. SyncTrigger queues it when
@@ -15,20 +16,26 @@ use MediaWiki\MediaWikiServices;
  * ends and SyncTrigger queues the next one once the wait is over. A slice that used up its time
  * with work left queues the next one itself.
  */
-class SyncJob extends Job implements GenericParameterJob {
+class SyncJob extends Job {
+	private const TYPE = 'meiliSearchSync';
 	/** Short enough for a job runner in a web request */
 	private const MAX_SECONDS = 20;
 	private const MIN_FREE_MB = 400;
 
-	public function __construct( array $params ) {
-		parent::__construct( 'meiliSearchSync', $params );
-		// Without parameters every Sync job is a duplicate of the others, so at most one waits.
+	public function __construct(
+		array $params,
+		private readonly Config $config,
+		private readonly Syncer $syncer,
+		private readonly JobQueueGroup $jobQueueGroup
+	) {
+		parent::__construct( self::TYPE, $params );
 		$this->removeDuplicates = true;
 		$this->executionFlags |= self::JOB_NO_EXPLICIT_TRX_ROUND;
 	}
 
-	public static function newSpec(): self {
-		return new self( [] );
+	public static function newSpec(): JobSpecification {
+		// Without parameters every Sync job is a duplicate of the others, so at most one waits.
+		return new JobSpecification( self::TYPE, [], [ 'removeDuplicates' => true ] );
 	}
 
 	/**
@@ -41,15 +48,12 @@ class SyncJob extends Job implements GenericParameterJob {
 	}
 
 	public function run() {
-		$services = MediaWikiServices::getInstance();
-		if ( !$services->getMainConfig()->get( 'MeiliSearchSyncJobs' ) ) {
+		if ( !$this->config->get( 'MeiliSearchSyncJobs' ) ) {
 			return true;
 		}
 		$logger = LoggerFactory::getInstance( 'MeiliSearch' );
-		/** @var Syncer $syncer */
-		$syncer = $services->get( 'MeiliSearch.Syncer' );
 		try {
-			$continue = $syncer->run( false, self::MAX_SECONDS, self::MIN_FREE_MB, false,
+			$continue = $this->syncer->run( false, self::MAX_SECONDS, self::MIN_FREE_MB, false,
 				static function ( string $text ) use ( $logger ) {
 					$logger->info( 'Sync job: {progress}', [ 'progress' => rtrim( $text ) ] );
 				}
@@ -59,7 +63,7 @@ class SyncJob extends Job implements GenericParameterJob {
 			return false;
 		}
 		if ( $continue ) {
-			$services->getJobQueueGroup()->push( self::newSpec() );
+			$this->jobQueueGroup->push( self::newSpec() );
 		}
 		return true;
 	}

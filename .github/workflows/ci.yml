@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # Weekly, because the tests use the newest patch of each MediaWiki release and the newest
+    # Weekly, because the tests use the newest patch of the MediaWiki release and the newest
     # Meilisearch release, which change without a commit here.
     - cron: '41 4 * * 1'
   workflow_dispatch:
@@ -34,8 +34,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The LTS and every other supported release (mediawiki.org/wiki/Version_lifecycle).
-        mediawiki: ['1.43', '1.45', '1.46', '1.47']
+        # The only supported release.
+        mediawiki: ['1.47']
         # English and Chinese content, to show that nothing depends on one language.
         lang: [en, zh]
         # The oldest supported Meilisearch release.
